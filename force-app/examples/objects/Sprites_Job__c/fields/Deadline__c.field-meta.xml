@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Deadline__c</fullName>
+    <description>After this time the job cannot end on the worker. The sweeper then ends it in Salesforce.</description>
+    <label>Deadline</label>
+    <required>false</required>
+    <type>DateTime</type>
+</CustomField>

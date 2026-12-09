@@ -33,7 +33,7 @@ python3 scripts/trace-operations.py
 ## Layout
 
 - `force-app/main/default/classes`: Apex classes and tests.
-- `force-app/examples`: offload examples. They use only the public client API. They deploy with the package.
+- `force-app/examples`: offload examples. They use only the public client API. They deploy with the package. The Platform Event example adds `objects/`, `triggers/`, and `permissionsets/`.
 - `docs/planning.md`: plan and acceptance criteria.
 - `docs/acceptance.md`: evidence for each acceptance criterion.
 - `docs/adr/`: decisions.

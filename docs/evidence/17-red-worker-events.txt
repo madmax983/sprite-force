@@ -1,0 +1,36 @@
+RED: worker Platform Event tests before the worker change. Command: python3 -m unittest discover -s tests/worker
+
+ERROR: test_bad_notify_value_is_rejected (test_events.EventTest.test_bad_notify_value_is_rejected)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_event_log_has_no_secret (test_events.EventTest.test_event_log_has_no_secret)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_expired_token_gets_a_new_token (test_events.EventTest.test_expired_token_gets_a_new_token)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_failed_and_rejected_jobs_publish_their_status (test_events.EventTest.test_failed_and_rejected_jobs_publish_their_status)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_job_end_publishes_an_event (test_events.EventTest.test_job_end_publishes_an_event)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_job_without_notify_publishes_nothing (test_events.EventTest.test_job_without_notify_publishes_nothing)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_no_settings_keeps_the_event (test_events.EventTest.test_no_settings_keeps_the_event)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_prune_removes_old_events (test_events.EventTest.test_prune_removes_old_events)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_restart_keeps_a_result_that_the_job_wrote (test_events.EventTest.test_restart_keeps_a_result_that_the_job_wrote)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_restart_publishes_the_failure_of_a_running_job (test_events.EventTest.test_restart_publishes_the_failure_of_a_running_job)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_server_error_keeps_the_event_and_tries_again_later (test_events.EventTest.test_server_error_keeps_the_event_and_tries_again_later)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_settings_can_change_the_api_version_and_event (test_events.EventTest.test_settings_can_change_the_api_version_and_event)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_settings_file_is_private (test_events.EventTest.test_settings_file_is_private)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_settings_must_use_https (test_events.EventTest.test_settings_must_use_https)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_settings_need_all_keys (test_events.EventTest.test_settings_need_all_keys)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+ERROR: test_token_is_used_again (test_events.EventTest.test_token_is_used_again)
+TypeError: Worker.__init__() got an unexpected keyword argument 'opener'
+Ran 42 tests in 3.283s
+FAILED (errors=16)

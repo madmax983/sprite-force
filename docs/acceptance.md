@@ -12,7 +12,7 @@ Status values:
 
 | Gate | Command | Result | Log |
 | --- | --- | --- | --- |
-| Prettier, apex-ls, PMD, worker tests | `bash scripts/static-check.sh` | Pass. 0 issues. | [16-green-worker-review.txt](evidence/16-green-worker-review.txt) |
+| Prettier, apex-ls, PMD, worker tests | `bash scripts/static-check.sh` | Pass. 0 issues. | [19-green-events.txt](evidence/19-green-events.txt) |
 | Operation trace | `python3 scripts/trace-operations.py` | 52 operations, 0 errors. | [operations.md](operations.md) |
 | Apex tests and coverage | CI job `org-tests` | Not run. The secret `SF_AUTH_URL` does not exist. | — |
 
@@ -49,6 +49,9 @@ The RED logs show the gates failing before each change: [01](evidence/01-red-cor
 | AC-25 | Background offload example and forecast | Met (static) | `SpritesBackgroundOffloadJob`, `SpritesPipelineForecastExample`, static resource `SpritesForecastScript`. Tests: `SpritesBackgroundOffloadJobTest` (submit with old folder delete, service already runs, not done, real enqueue with delay, done, exit code, stderr tail with `Range`, timeout, failed service, retryable and callout errors, other errors not retried, kept sprite), `SpritesPipelineForecastExampleTest` (CSV, arguments, no pipeline, bad count, work size limit). The Python script ran locally with 200000 simulations. Design: [ADR 0005](adr/0005-workload-offload.md). |
 | AC-26 | Worker sprite setup and worker script | Met | Worker: static resource `SpritesWorkerScript`. Python tests `tests/worker/test_worker.py` (26 tests: success, failure with stderr, unknown task, path traversal, bad job file, bad file name, new line in a name, temporary file, timeout, deadline, expired job, background children on timeout and on exit, restart that stops old tasks, duplicate job ID, parallel limit, prune and prune errors, old job folders, error in one loop step, start error, folder modes, missing job folder, usage). They run in the static gate. An end-to-end run of the worker process with the forecast task passed, and SIGTERM marked the running job as failed. Setup: `SpritesWorker`. Tests: `SpritesWorkerTest` (install with all requests asserted, including `chmod`; restart of a running worker; stop and create after a 409; argument checks; task names; status). Design: [ADR 0006](adr/0006-worker-sprite.md). |
 | AC-27 | Worker job | Met (static) | `SpritesWorkerJob`. Tests: `SpritesWorkerJobTest` (submit with all 6 requests and the deadline asserted, worker not running, no result yet, success, failure, rejected job, last poll that takes back the inbox file, retryable error, real enqueue, spec checks, job folder, timeout). Forecast: `SpritesPipelineForecastExampleTest.installWorkerInstallsTheForecastTask`, `runOnWorkerSendsOnlyTheCsvAndStartsAWorkerJob`. RED and GREEN logs: [13](evidence/13-red-worker.txt), [14](evidence/14-green-worker.txt), [15](evidence/15-red-worker-review.txt), [16](evidence/16-green-worker-review.txt). |
+| AC-28 | Worker publishes Platform Events | Met | Static resource `SpritesWorkerScript` (`SalesforcePublisher`, `outbox/`, `publish_events`). Python tests `tests/worker/test_events.py` (17 tests against a local HTTP server: token form and event request, API version and event name, no `notify`, failed and rejected jobs, bad `notify`, HTTP 500 with backoff and retry, HTTP 401 with a new token, token reuse, missing settings, http URL refused, missing keys, restart that publishes the failure, restart that keeps a written result, no secret or token in the log, outbox prune, file mode `600` at start and after start). RED and GREEN logs: [17](evidence/17-red-worker-events.txt), [19](evidence/19-green-events.txt). Design: [ADR 0007](adr/0007-platform-events.md). |
+| AC-29 | Job record, event trigger, result step | Met (static) | Metadata: `Sprites_Job__c`, `Sprites_Job_Event__e`, trigger `SpritesJobEventTrigger`, permission sets `Sprites_Job_User` and `Sprites_Worker_Publisher`. Apex: `SpritesWorkerJob.startWithEvents`, `SpritesWorkerProtocol`, `SpritesJobRecords`, `SpritesJobEvents`, `SpritesWorkerResultJob`, `SpritesOffloadSpec.toMap` and `fromMap`. Tests: `SpritesWorkerJobEventsTest` (record before the enqueue, running job ID refused, ended record used again, submit with `notify` and all 7 requests, the record deadline equals the job file deadline, a later status stays, missing settings fail and withdraw, job not queued skipped), `SpritesJobEventsTest` (claim, unknown and ended jobs ignored, steps of 10, maximum per run, published event through the trigger), `SpritesWorkerResultJobTest` (success with all 4 requests, failure, no result before and after the deadline, temporary error with delay, failing handler rolled back, bad spec, 10 jobs for each step, real chain, at most 20 steps), `SpritesOffloadSpecTest` (map round trip). RED and GREEN logs: [18](evidence/18-red-events-apex.txt), [19](evidence/19-green-events.txt). |
+| AC-30 | Sweeper and finalizer | Met (static) | `SpritesWorkerSweeper`, `SpritesOffloadFinalizer` with a tracking record. Tests: `SpritesWorkerSweeperTest` (late waiting jobs, grace time, stuck Completing jobs, ended jobs, hourly schedule, execute), `SpritesOffloadFinalizerTest.unhandledExceptionMarksTheTrackingRecordFailed`. |
 
 ## Area Coverage
 
@@ -106,5 +109,14 @@ These example behaviors also need an org run:
 - Which Linux users the file system API and a service use. `chmod 777` covers the queue folders. A non-root service with another user than the API cannot write into `jobs/<id>`.
 - The service PUT returns 409 when the service runs another command.
 - A test can query the static resource `SpritesWorkerScript`.
+
+These Platform Event behaviors also need an org run:
+
+- `Test.getEventBus().deliver()` runs `SpritesJobEventTrigger`, and the trigger can enqueue a Queueable.
+- `Type.forName('SpritesWorkerResultJobTest.FailingHandler')` finds an inner class of a test class.
+- `Database.rollback` to a savepoint after callouts in the same transaction.
+- `FOR UPDATE` together with `WITH SYSTEM_MODE` and `WITH USER_MODE`.
+- The client credentials token answer has `instance_url`, and the REST API accepts the event from the integration user.
+- The setup steps in the README (app, permission sets, `PlatformEventSubscriberConfig`) on a real org.
 
 To run the tests, add the repository secret `SF_AUTH_URL` (a Dev Hub SFDX auth URL). Then run CI again.

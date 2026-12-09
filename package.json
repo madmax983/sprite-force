@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "description": "Apex client for the Sprites API",
   "scripts": {
-    "format": "prettier --write \"force-app/**/*.{cls,xml}\"",
-    "format:check": "prettier --check \"force-app/**/*.{cls,xml}\"",
+    "format": "prettier --write \"force-app/**/*.{cls,trigger,xml}\"",
+    "format:check": "prettier --check \"force-app/**/*.{cls,trigger,xml}\"",
     "check": "bash scripts/static-check.sh"
   },
   "devDependencies": {

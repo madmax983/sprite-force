@@ -9,7 +9,7 @@ if [ ! -d tools/lib ]; then
 fi
 
 echo "== Prettier"
-npx --no-install prettier --check "force-app/**/*.{cls,xml}"
+npx --no-install prettier --check "force-app/**/*.{cls,trigger,xml}"
 
 echo "== apex-ls (semantic check)"
 APEXLS_OUT=$(java -cp "tools/lib/*" io.github.apexdevtools.apexls.CheckForIssues -n -d warnings -w . 2>&1 | grep -v '^Picked up' || true)

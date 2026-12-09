@@ -87,4 +87,19 @@ private class SpritesOffloadFinalizerTest {
         Assert.areEqual(0, mock.requests.size());
         Assert.areEqual(0, [SELECT COUNT() FROM ContentVersion]);
     }
+
+    @IsTest
+    static void unhandledExceptionMarksTheTrackingRecordFailed() {
+        Sprites_Job__c job = new Sprites_Job__c(Job_Id__c = 'fin1', Status__c = 'Queued');
+        insert job;
+        SpritesHttpMock.install().enqueue(204, '');
+        Test.startTest();
+        new SpritesOffloadFinalizer(spec(null), null, job.Id)
+            .execute(new StubContext(ParentJobResult.UNHANDLED_EXCEPTION, new LimitException('Too many callouts')));
+        Test.stopTest();
+
+        Sprites_Job__c saved = [SELECT Status__c, Message__c FROM Sprites_Job__c WHERE Id = :job.Id];
+        Assert.areEqual('Failed', saved.Status__c);
+        Assert.isTrue(saved.Message__c.contains('Too many callouts'), saved.Message__c);
+    }
 }

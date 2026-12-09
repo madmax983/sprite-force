@@ -1,0 +1,67 @@
+RED: Platform Event Apex tests and metadata before the Apex code. Command: bash scripts/static-check.sh
+
+== Prettier
+Checking formatting...
+All matched files use Prettier code style!
+== apex-ls (semantic check)
+/home/user/sprite-force/force-app/examples/classes/SpritesJobEventsTest.cls
+missing-variable-or-type: line 28 at 23-39: No variable or type found for 'SpritesJobEvents' on 'SpritesJobEventsTest'
+missing-variable-or-type: line 44 at 8-24: No variable or type found for 'SpritesJobEvents' on 'SpritesJobEventsTest'
+missing-variable-or-type: line 65 at 8-24: No variable or type found for 'SpritesJobEvents' on 'SpritesJobEventsTest'
+missing-variable-or-type: line 74 at 23-39: No variable or type found for 'SpritesJobEvents' on 'SpritesJobEventsTest'
+/home/user/sprite-force/force-app/examples/classes/SpritesOffloadFinalizerTest.cls
+Error: line 97 at 35-61: No constructor defined with 3 arguments
+/home/user/sprite-force/force-app/examples/classes/SpritesOffloadSpecTest.cls
+Missing: line 131 at 35-48: No matching method found for 'toMap' on 'SpritesOffloadSpec' taking no arguments
+Missing: line 134:34 to 136:9: No matching method found for 'fromMap' on 'SpritesOffloadSpec' taking arguments 'System.Map<System.String, Object>'
+Missing: line 153 at 61-75: No matching method found for 'toMap' on 'SpritesOffloadSpec' taking no arguments
+Missing: line 160 at 35-49: No matching method found for 'toMap' on 'SpritesOffloadSpec' taking no arguments
+Missing: line 163 at 12-44: No matching method found for 'fromMap' on 'SpritesOffloadSpec' taking arguments 'System.Map<System.String, Object>'
+Missing: line 169 at 12-44: No matching method found for 'fromMap' on 'SpritesOffloadSpec' taking arguments 'null'
+Warning: line 153 at 34-76: No matching method found for 'fromMap' on 'SpritesOffloadSpec' taking arguments 'any', likely due to unknown type
+/home/user/sprite-force/force-app/examples/classes/SpritesWorkerJobEventsTest.cls
+Missing: line 49 at 22-66: No matching method found for 'startWithEvents' on 'SpritesWorkerJob' taking arguments 'SpritesOffloadSpec'
+Missing: line 69 at 12-56: No matching method found for 'startWithEvents' on 'SpritesWorkerJob' taking arguments 'SpritesOffloadSpec'
+Missing: line 82 at 22-66: No matching method found for 'startWithEvents' on 'SpritesWorkerJob' taking arguments 'SpritesOffloadSpec'
+Missing: line 93 at 22-66: No matching method found for 'startWithEvents' on 'SpritesWorkerJob' taking arguments 'SpritesOffloadSpec'
+Error: line 103 at 52-77: No constructor defined with 3 arguments
+missing-variable-or-type: line 128 at 8-25: No variable or type found for 'SpritesJobRecords' on 'SpritesWorkerJobEventsTest'
+Missing: line 136 at 22-66: No matching method found for 'startWithEvents' on 'SpritesWorkerJob' taking arguments 'SpritesOffloadSpec'
+Error: line 144 at 52-77: No constructor defined with 3 arguments
+Missing: line 162 at 22-66: No matching method found for 'startWithEvents' on 'SpritesWorkerJob' taking arguments 'SpritesOffloadSpec'
+Error: line 170 at 28-53: No constructor defined with 3 arguments
+Error: line 181 at 52-77: No constructor defined with 3 arguments
+Missing: line 190 at 22-66: No matching method found for 'startWithEvents' on 'SpritesWorkerJob' taking arguments 'SpritesOffloadSpec'
+missing-variable-or-type: line 192 at 8-25: No variable or type found for 'SpritesJobRecords' on 'SpritesWorkerJobEventsTest'
+/home/user/sprite-force/force-app/examples/classes/SpritesWorkerResultJobTest.cls
+Missing: line 40 at 37-49: No matching method found for 'toMap' on 'SpritesOffloadSpec' taking no arguments
+missing-type: line 83 at 42-46: No type declaration found for 'SpritesWorkerResultJob'
+missing-type: line 84 at 19-41: No type declaration found for 'SpritesWorkerResultJob'
+missing-type: line 97 at 31-88: No type declaration found for 'SpritesWorkerResultJob'
+missing-type: line 97 at 38-78: No type declaration found for 'SpritesWorkerResultJob'
+missing-type: line 124 at 8-48: No type declaration found for 'SpritesWorkerResultJob'
+missing-type: line 137 at 31-88: No type declaration found for 'SpritesWorkerResultJob'
+missing-type: line 137 at 38-78: No type declaration found for 'SpritesWorkerResultJob'
+missing-type: line 154 at 8-48: No type declaration found for 'SpritesWorkerResultJob'
+missing-variable-or-type: line 169 at 8-30: No variable or type found for 'SpritesWorkerResultJob' on 'SpritesWorkerResultJobTest'
+missing-type: line 169 at 52-80: No type declaration found for 'List<SpritesWorkerResultJob>'
+missing-type: line 173 at 31-88: No type declaration found for 'SpritesWorkerResultJob'
+missing-type: line 173 at 38-78: No type declaration found for 'SpritesWorkerResultJob'
+missing-type: line 198 at 8-51: No type declaration found for 'SpritesWorkerResultJob'
+missing-type: line 220 at 8-48: No type declaration found for 'SpritesWorkerResultJob'
+missing-variable-or-type: line 230 at 8-30: No variable or type found for 'SpritesWorkerResultJob' on 'SpritesWorkerResultJobTest'
+missing-type: line 230 at 52-80: No type declaration found for 'List<SpritesWorkerResultJob>'
+missing-type: line 238 at 31-61: No type declaration found for 'SpritesWorkerResultJob'
+missing-type: line 238 at 38-51: No type declaration found for 'SpritesWorkerResultJob'
+missing-type: line 252 at 8-48: No type declaration found for 'SpritesWorkerResultJob'
+missing-type: line 267 at 8-21: No type declaration found for 'SpritesWorkerResultJob'
+missing-variable-or-type: line 279 at 8-30: No variable or type found for 'SpritesWorkerResultJob' on 'SpritesWorkerResultJobTest'
+/home/user/sprite-force/force-app/examples/classes/SpritesWorkerSweeperTest.cls
+missing-variable-or-type: line 33 at 26-46: No variable or type found for 'SpritesWorkerSweeper' on 'SpritesWorkerSweeperTest'
+missing-variable-or-type: line 52 at 27-47: No variable or type found for 'SpritesWorkerSweeper' on 'SpritesWorkerSweeperTest'
+missing-variable-or-type: line 59 at 20-40: No variable or type found for 'SpritesWorkerSweeper' on 'SpritesWorkerSweeperTest'
+missing-variable-or-type: line 63 at 24-44: No variable or type found for 'SpritesWorkerSweeper' on 'SpritesWorkerSweeperTest'
+missing-type: line 70 at 12-32: No type declaration found for 'SpritesWorkerSweeper'
+/home/user/sprite-force/force-app/examples/triggers/SpritesJobEventTrigger.trigger
+missing-variable-or-type: line 5 at 4-20: No variable or type found for 'SpritesJobEvents' on '__sfdc_trigger/SpritesJobEventTrigger'
+apex-ls: issues found

@@ -278,8 +278,8 @@ private class SpritesWorkerJobTest {
 
     @IsTest
     static void timeoutFitsInThePollTime() {
-        Assert.areEqual(30, SpritesWorkerJob.timeoutSeconds(spec(null).withPolling(1, 1)));
-        Assert.areEqual(570, SpritesWorkerJob.timeoutSeconds(spec(null)));
-        Assert.areEqual(604800, SpritesWorkerJob.timeoutSeconds(spec(null).withPolling(10, 100000)));
+        Assert.areEqual(30, SpritesWorkerProtocol.timeoutSeconds(spec(null).withPolling(1, 1)));
+        Assert.areEqual(570, SpritesWorkerProtocol.timeoutSeconds(spec(null)));
+        Assert.areEqual(604800, SpritesWorkerProtocol.timeoutSeconds(spec(null).withPolling(10, 100000)));
     }
 }
