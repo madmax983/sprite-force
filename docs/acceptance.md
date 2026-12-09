@@ -1,0 +1,95 @@
+# Acceptance Criteria Evidence
+
+This file maps each acceptance criterion (AC) in [planning.md](planning.md) to its evidence.
+
+Status values:
+
+- **Met**: the code and a test exist, and a static gate checks them.
+- **Met (static)**: the code and a test exist. The test runs only in an org. See [Open Items](#open-items).
+- **Partial**: a part of the AC needs an action outside this repository.
+
+## Gates
+
+| Gate | Command | Result | Log |
+| --- | --- | --- | --- |
+| Prettier, apex-ls, PMD | `bash scripts/static-check.sh` | Pass. 0 issues. | [07-review-runtime.txt](evidence/07-review-runtime.txt) |
+| Operation trace | `python3 scripts/trace-operations.py` | 52 operations, 0 errors. | [operations.md](operations.md) |
+| Apex tests and coverage | CI job `org-tests` | Not run. The secret `SF_AUTH_URL` does not exist. | — |
+
+The RED logs show the gates failing before each change: [01](evidence/01-red-core.txt), [03](evidence/03-red-resources.txt), [05](evidence/05-red-review.txt), [07](evidence/07-review-runtime.txt). The GREEN logs show the gates passing after the change: [02](evidence/02-green-core.txt), [04](evidence/04-green-all.txt), [06](evidence/06-green-review.txt), [07](evidence/07-review-runtime.txt).
+
+## Matrix
+
+| AC | Criterion | Status | Evidence |
+| --- | --- | --- | --- |
+| AC-01 | All 52 spec operations | Met | [operations.md](operations.md) maps each `operationId` to one Apex method and one test. The trace fails if an operation, method, or test is missing. CI runs the trace and fails on drift (`.github/workflows/ci.yml:24`). |
+| AC-02 | Default Named Credential `callout:Sprites` | Met (static) | `SpritesConfig.cls:7`. Tests: `SpritesConfigTest.defaultConfigUsesNamedCredential`, `SpritesClientTest.defaultClientUsesNamedCredential`, `SpritesHttpTest.namedCredentialSendsNoAuthorizationHeader`. |
+| AC-03 | Bearer header. `toString()` hides the token. | Met (static) | `SpritesConfig.cls:42`, `SpritesConfig.cls:104`. Tests: `SpritesConfigTest.bearerTokenSetsAuthorizationHeader`, `toStringHidesToken`, `bearerTokenWithNamedCredentialIsRejected`; `SpritesHttpTest.sendBuildsHttpRequest`. |
+| AC-04 | Reject a blank base URL and a timeout outside 1–120000 ms | Met (static) | `SpritesConfig.cls:26`, `SpritesConfig.cls:60`. Tests: `SpritesConfigTest.blankBaseUrlIsRejected`, `timeoutBoundaries`, `blankTokenIsRejected`. |
+| AC-05 | Encode path and query. Repeat query keys for lists. | Met (static) | `SpritesRequest.cls:37` (path), `SpritesRequest.cls:73` (repeated keys), `SpritesRequest.cls:176` (encoding). Tests: `SpritesRequestTest.buildsPathWithEncodedParams`, `buildsQueryInOrderAndSkipsNull`, `dotSegmentPathParamIsRejected`; `SpritesExecApiTest.execCommandSendsQueryAndDecodesOutput` (repeated `cmd` and `env`). |
+| AC-06 | Validate arguments before the callout | Met (static) | `SpritesValidator.cls:10`. Each area has a `...Validates` test. These tests install no mock, or assert `mock.requests.size() == 0` (`SpritesPolicyApiTest.setPoliciesValidate`). A callout without a mock fails, so a missing check fails the test. |
+| AC-07 | `SpritesApiException` fields | Met (static) | `SpritesApiException.cls:44`. Tests: `SpritesApiExceptionTest.parsesMessageError`, `parsesErrorEnvelope`, `parsesRateLimit`, `requestIdFromHeader`, `plainTextUsesRetryAfterHeader`, `explicitRetryableFalseWins`; `SpritesHttpTest.non2xxThrowsApiException`. |
+| AC-08 | Parse all error shapes. Never throw. | Met (static) | `SpritesApiException.cls:94`. One test for each shape: `parsesMessageError`, `parsesErrorEnvelope`, `parsesProblem`, `titleIsFallbackText`, `parsesRateLimit`, `creationRateLimitErrorGivesCodeAndRetry`, `concurrentLimitErrorGivesCode`, `spriteStartErrorGivesCode`, `parsesFsError`, `parsesChangesetError`, `parsesErrorList`, `invalidJsonIsTreatedAsText`, `jsonStringBodyIsMessage`, `emptyBodyUsesStatus`. Bad input: `hugeRetryAfterHeaderIsIgnored`, `badFieldKeepsOtherFields`, `badRetryAfterHeaderIsIgnored`, `longTextIsTruncatedInMessage`. |
+| AC-09 | Models map all spec fields and keep `raw` | Met (static) | The OpenAPI review compared each response schema with each model. It found 2 missing fields. Both are now mapped: `SpriteList.nextPageToken` and `ServiceStartResult.name`. Tests: `SpritesSpriteApiTest.listSpritesSendsQueryAndMapsPage`, `SpritesServiceApiTest.createServiceAlreadyRunning`, and the `...MapsAllFields` and `...Maps...` tests in each area. Two fields stay unmapped. `SpriteListResponse.data` and `org` repeat mapped values, and `raw` keeps them. |
+| AC-10 | Tolerant date parse | Met (static) | `SpritesJson.cls:276`. Tests: `SpritesJsonTest.parseDatetimeVariants` (0–9 fraction digits, `Z`, `z`, offsets, space), `parseDatetimeBadInputReturnsNull`, `getDatetimeReadsMap`. |
+| AC-11 | NDJSON skips blank lines and `keepalive` | Met (static) | `SpritesJson.cls:48`. Tests: `SpritesJsonTest.parseNdjsonSkipsBlankAndKeepalive`, `parseNdjsonHandlesCrLfAndNoFinalNewline`, `parseNdjsonReadsManyLines`, `parseNdjsonRejectsBadLine`, `parseNdjsonRejectsLineThatIsNotObject`. |
+| AC-12 | Action streams throw. Log reads do not throw. | Met (static) | `SpritesHttp.cls:99`, `SpritesHttp.cls:119`. Tests: `SpritesHttpTest.actionStreamThrowsOnErrorEvent`, `readStreamReturnsErrorEvents`; `SpritesCheckpointApiTest.createCheckpointErrorEventThrows`; `SpritesExecApiTest.killExecSessionErrorThrows`; `SpritesServiceApiTest.createServiceErrorEventThrows`, `getServiceLogsKeepsErrorEvents`. |
+| AC-13 | Exec decode: exit code, split, raw body | Met (static) | `SpritesExecModels.cls` `ExecResult`. [ADR 0003](adr/0003-exec-output-decoding.md). Tests: `SpritesExecApiTest.execCommandSendsQueryAndDecodesOutput`, `decodeNonZeroExit`, `decodeHighExitCode`, `decodeMissingExitFrame`, `decodeEmptyBody`, `decodeInterleavedFrames`, `decodeIgnoresOddAlignedMarkers`, `decodeUnknownFrameTypeThrows`, `decodeInvalidUtf8GivesNullText`. The runtime review ran the decoder logic in Python on each test input. It also compared the old and new decoder on 200,000 random inputs. The results were equal. |
+| AC-14 | File `Blob` read and write. `Range` header. | Met (static) | `SpritesFileSystemApi.cls:22`, `:42`, `:53`. Tests: `SpritesFileSystemApiTest.readFileReturnsBlob`, `readFileRangeSendsHeader`, `writeFileSendsBlob`. |
+| AC-15 | `listAllSprites` page and callout limits | Met (static) | `SpritesSpriteApi.cls:40`. Tests: `SpritesSpriteApiTest.listAllSpritesFollowsTokens`, `listAllSpritesStopsAtPageLimit`, `listAllSpritesStopsAtCalloutLimit`, `listAllSpritesStopsWhenTokenMissing`, `listAllSpritesValidatesPageLimit`. |
+| AC-16 | `createService` `alreadyRunning` or events | Met (static) | `SpritesServiceApi.cls:49`. Tests: `SpritesServiceApiTest.createServiceAlreadyRunning`, `createServiceStreamsStart`, `createServiceContentTypeWithCharset`, `createServiceReadsNdjsonWithJsonContentType`, `createServiceSingleEventWithJsonContentType`. |
+| AC-17 | Each public method has a test that asserts the method, path, query, and body | Met | `scripts/trace-operations.py` checks the mapped test of each operation. The test must call the method and assert `getMethod()` with the spec verb and `getEndpoint()` (path and query). If the spec has a request body, the test must also assert the body. The first run of this check found 20 tests without a method assertion ([05-red-review.txt](evidence/05-red-review.txt)). All 20 are fixed. Query-only `GET` and `DELETE` operations assert an empty body. |
+| AC-18 | Happy, edge, and error test for each area | Met (static) | See [Area Coverage](#area-coverage). |
+| AC-19 | apex-ls 0, PMD 0, Prettier passes | Met | [07-review-runtime.txt](evidence/07-review-runtime.txt). CI job `static` (`.github/workflows/ci.yml:9`) passes on the pull request. |
+| AC-20 | CI static checks and org tests with a 90% gate | Partial | The static job runs and passes. The org job (`.github/workflows/ci.yml:32`) deploys, runs `RunLocalTests`, and fails below 90% coverage (`scripts/check-coverage.js`). The job skips all steps because the repository has no `SF_AUTH_URL` secret. To close this item, add the secret. |
+| AC-21 | Docs in ASD-STE100 | Met | README, CLAUDE.md, ADRs, planning, and doc comments. A review agent checked the style. All its findings are fixed except item 14. See [Review Findings Not Fixed](#review-findings-not-fixed). |
+| AC-22 | `SpritesHttpMock` for subscribers | Met (static) | `SpritesHttpMock.cls:6` (`@IsTest public`). The README section "Test Your Code" shows how to use it. Each API test uses it. |
+| AC-23 | Request models hide secrets in `toString()` | Met (static) | `SpritesConnectorModels.cls:200`, `:254`, `:306`, `:532`; `SpritesExecModels.cls:81`; `SpritesServiceModels.cls:111`, `:194`. Tests: `SpritesConnectorApiTest.createApiKeyConnector`, `createCustomApiConnector`, `testCustomApiConnectorAllFields`, `completeOAuthConnector`; `SpritesExecApiTest.execRequestToStringHidesSecrets`; `SpritesServiceApiTest.serviceModelsToStringHideEnv`. |
+
+## Area Coverage
+
+| Area | Happy path | Edge case | Error path |
+| --- | --- | --- | --- |
+| Sprites | `createSpriteSendsBodyAndMapsResponse` | `listAllSpritesStopsWhenTokenMissing` | `getSpriteNotFoundThrows` |
+| Checkpoints | `createCheckpointParsesEvents` | `listCheckpointsNullIsEmpty` | `createCheckpointErrorEventThrows` |
+| Exec | `execCommandSendsQueryAndDecodesOutput` | `decodeIgnoresOddAlignedMarkers` | `killExecSessionErrorThrows` |
+| Files | `readFileReturnsBlob` | `listDirectoryNullEntries` | `fsErrorIsParsed` |
+| Policies | `setNetworkPolicyPostsRules` | `resourcesPolicyWithoutMemorySendsEmptyObject` | `setNetworkPolicyApiErrorThrows` |
+| Services | `createServiceStreamsStart` | `createServiceReadsNdjsonWithJsonContentType` | `createServiceErrorEventThrows` |
+| Usage | `getUsageSendsQueryAndMaps` | `getSpriteUsageIgnoresGroupBy` | `getUsageRateLimitThrows` |
+| Connectors | `listConnectorsMapsAllFields` | `updateCustomApiConnectorAllowsPartial` | `getConnectorNotFoundThrows` |
+| Core | `SpritesHttpTest.sendBuildsHttpRequest` | `SpritesJsonTest.numberGettersRejectOverflow` | `SpritesHttpTest.calloutFailureHidesQuery` |
+
+## Review
+
+Four agents reviewed the code in round 1. They looked at Apex runtime behavior, OpenAPI conformance, security and platform limits, and STE100 docs with test quality. A fifth agent reviewed the fix diff in round 2.
+
+The fixes are in commits `f7587ab` and `12fcbb2`. The commit messages list each fix.
+
+### Review Findings Not Fixed
+
+| Finding | Reason |
+| --- | --- |
+| Add the `page_size` alias of `max_results`, and the `timeout` alias of `duration`. | The spec marks these as aliases. They add no function. |
+| Stream `list_sprites` as NDJSON (`SpriteStreamEvent`). | This is a second response format of an operation that is already supported. Apex reads a stream only after it ends, so a stream gives no benefit. |
+| Make `SpritesConfig.getAuthorizationHeader()` private. | `SpritesHttp` must read it. Apex has no package-private access. The config now rejects a token with a Named Credential, and the README tells users to use the Named Credential. |
+| Return null for an optional field that is not a number. | Strict parse finds API changes early. `raw` keeps each value. The error parser reads its numeric fields leniently. |
+| Set a shorter timeout for each `listAllSprites` page. | The README now states the 120 s total callout time for each transaction. |
+| Use `inherited sharing`. | The classes run no SOQL and no DML. The sharing mode has no effect. |
+| Remove short doc comments such as "Makes the API." and use only multi-line ApexDoc blocks. | The project rule requires a doc comment on each public API. A reformat changes about 300 comments and adds no information. |
+| Decode exec frames by length. | The spec does not document the frame format. [ADR 0003](adr/0003-exec-output-decoding.md) records the limit. `getRawOutput()` always gives the full body. |
+
+## Open Items
+
+Apex tests did not run, because this repository has no org. The runtime review found no test that it expects to fail. These Apex behaviors need an org run to confirm:
+
+- `HttpRequest.setMethod('PATCH')` works (`updateConnectorAccessPolicy`).
+- `JSON.deserializeUntyped` accepts top-level scalars such as `"oops"` and `null`.
+- `JSON.deserializeUntyped` gives Long for large integers. The number getters depend on this.
+- `HttpRequest.getBody()` gives `''` after `setBody('')`.
+- `Assert.areEqual` compares the bytes of two Blobs.
+- `Blob.toString()` throws for bytes that are not valid UTF-8.
+- A mock receives the `callout:Sprites` endpoint even when the Named Credential does not exist.
+- The exec decode heap use is about 6 times the body size. The README states a safe output size.
+
+To run the tests, add the repository secret `SF_AUTH_URL` (a Dev Hub SFDX auth URL). Then run CI again.
