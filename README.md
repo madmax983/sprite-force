@@ -117,7 +117,7 @@ The client does not retry. Apex cannot wait between callouts. To retry, use a Qu
 - An Apex transaction can make 100 callouts. Each operation uses one callout.
 - The total callout time in one transaction is 120 s. One long command uses time that later callouts need.
 - The maximum response size is 6 MB (synchronous) or 12 MB (asynchronous).
-- The exec decoder uses about 6 times the output size on the heap. Keep exec output below about 1 MB (synchronous) or 2 MB (asynchronous).
+- The exec decoder uses about 6 times the output size on the heap. Keep exec output below about 1 MB (synchronous) or 2 MB (asynchronous). The decode runs at the first getter call. `getRawOutput()` does not decode.
 - `execCommand` sends `env`, `dir`, and `path` in the URL. Debug logs and server logs can show the URL. Do not send secrets in `env`. The client removes the query from callout error messages.
 - Apex reads a stream only after it ends. Use a short `duration` for service operations.
 - `execCommand` splits stdout and stderr by frame bytes. Output bytes `0x01` and `0x02` can split incorrectly. Use `getRawOutput()` for binary data. See [ADR 0003](docs/adr/0003-exec-output-decoding.md).

@@ -164,6 +164,10 @@ private class SpritesFileSystemApiTest {
             FS + '/delete?path=%2Ftmp%2Fx&workingDir=%2F&recursive=true&asRoot=false',
             mock.lastRequest().getEndpoint()
         );
+        Assert.isTrue(
+            String.isBlank(mock.lastRequest().getBody()),
+            'The query carries the values. The body must be empty.'
+        );
         Assert.areEqual(2, result.count);
         Assert.areEqual(new List<String>{ '/tmp/x', '/tmp/x/y' }, result.deleted);
     }

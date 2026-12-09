@@ -19,8 +19,11 @@ Frames have no length field. The server uses HTTP chunk borders as frame borders
 - `getRawOutput()` always returns the full body.
 - `getStdout()` and `getStderr()` return `null` if the bytes are not valid UTF-8.
 - An unknown first byte causes `SpritesException`.
+- The decode runs at the first call to a getter other than `getRawOutput()`. The decode uses about 6 times the body size on the heap. A caller that needs only the raw bytes does not pay this cost.
 
 ## Consequences
 
 - Text output decodes correctly.
 - Binary output that contains `0x01` or `0x02` can split incorrectly. Use `getRawOutput()` for binary data.
+- A bad frame throws at the getter call, not at the `execCommand` call.
+- If the server adds length fields to frames, replace the decoder. The spec does not document the frame format.

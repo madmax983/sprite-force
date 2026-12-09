@@ -197,6 +197,7 @@ private class SpritesJsonTest {
         Assert.areEqual(expected, SpritesJson.parseDatetime('2026-01-09T12:20:30+02:00'));
         Assert.areEqual(expected, SpritesJson.parseDatetime('2026-01-09T05:20:30.000-05:00'));
         Assert.areEqual(expected, SpritesJson.parseDatetime('2026-01-09 10:20:30Z'));
+        Assert.areEqual(expected, SpritesJson.parseDatetime('2026-01-09t10:20:30z'));
     }
 
     @IsTest

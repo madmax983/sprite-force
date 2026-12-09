@@ -5,7 +5,7 @@ public with sharing class SpritesJson {
     private static final Long INTEGER_MAX = 2147483647L;
     private static final Decimal LONG_MAX = Decimal.valueOf('9223372036854775807');
     private static final Pattern ISO_DATETIME = Pattern.compile(
-        '^(\\d{4})-(\\d{2})-(\\d{2})[T ](\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,9}))?(Z|[+-]\\d{2}:?\\d{2})$'
+        '^(\\d{4})-(\\d{2})-(\\d{2})[Tt ](\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,9}))?([Zz]|[+-]\\d{2}:?\\d{2})$'
     );
 
     /**
@@ -304,7 +304,7 @@ public with sharing class SpritesJson {
             millis += Integer.valueOf((fraction + '00').left(3));
         }
         String zone = m.group(8);
-        if (zone != 'Z') {
+        if (!zone.equalsIgnoreCase('Z')) {
             Integer sign = zone.startsWith('-') ? -1 : 1;
             String digits = zone.substring(1).remove(':');
             Integer offsetMinutes = Integer.valueOf(digits.left(2)) * 60 + Integer.valueOf(digits.right(2));

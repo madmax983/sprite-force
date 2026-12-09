@@ -80,7 +80,7 @@ public with sharing class SpritesExecModels {
          */
         public override String toString() {
             List<String> names = new List<String>();
-            for (String item : env) {
+            for (String item : env == null ? new List<String>() : env) {
                 names.add(item.substringBefore('=') + '=***');
             }
             return 'ExecRequest[command=' +
@@ -98,57 +98,72 @@ public with sharing class SpritesExecModels {
     }
 
     /**
-     * @description Decoded output of `execCommand`. See ADR 0003 for the decode rules.
+     * @description Output of `execCommand`. See ADR 0003 for the decode rules.
+     * The decode runs at the first call to a getter other than getRawOutput().
+     * A bad frame throws SpritesException at that call.
      */
     public class ExecResult {
         private final Blob rawOutput;
+        private Boolean decoded = false;
         private Integer exitCode;
         private Blob stdoutBlob;
         private Blob stderrBlob;
 
         /**
-         * @description Decodes the response body.
+         * @description Keeps the response body. It does not decode the body.
          * @param body The response body. Can be null.
          */
         public ExecResult(Blob body) {
             rawOutput = body;
-            String hex = body == null ? '' : EncodingUtil.convertToHex(body);
-            Integer size = hex.length();
-            if (size >= 4 && hex.substring(size - 4, size - 2) == FRAME_EXIT) {
-                exitCode = hexByte(hex.substring(size - 2));
-                size -= 4;
-            }
-            decodeFrames(hex, size);
         }
 
         /** @description Gives the exit code. @return 0 to 255, or null if no exit frame. */
         public Integer getExitCode() {
+            decode();
             return exitCode;
         }
 
         /** @description Tells if the command exited with code 0. @return True on success. */
         public Boolean isSuccess() {
-            return exitCode == 0;
+            return getExitCode() == 0;
         }
 
         /** @description Gives stdout as text. @return The text, or null if it is not valid UTF-8. */
         public String getStdout() {
-            return toText(stdoutBlob);
+            return toText(getStdoutBlob());
         }
 
         /** @description Gives stderr as text. @return The text, or null if it is not valid UTF-8. */
         public String getStderr() {
-            return toText(stderrBlob);
+            return toText(getStderrBlob());
         }
 
         /** @description Gives stdout bytes. @return The bytes. */
         public Blob getStdoutBlob() {
+            decode();
             return stdoutBlob;
         }
 
         /** @description Gives stderr bytes. @return The bytes. */
         public Blob getStderrBlob() {
+            decode();
             return stderrBlob;
+        }
+
+        private void decode() {
+            if (decoded) {
+                return;
+            }
+            String hex = rawOutput == null ? '' : EncodingUtil.convertToHex(rawOutput);
+            Integer size = hex.length();
+            Integer code = null;
+            if (size >= 4 && hex.substring(size - 4, size - 2) == FRAME_EXIT) {
+                code = hexByte(hex.substring(size - 2));
+                size -= 4;
+            }
+            decodeFrames(hex, size);
+            exitCode = code;
+            decoded = true;
         }
 
         /** @description Gives the full response body. @return The bytes, or null. */

@@ -26,6 +26,10 @@ private class SpritesUsageApiTest {
             BASE + '/v1/usage?start=2026-01-01T00%3A00%3A00Z&end=2026-01-02T00%3A00%3A00Z&interval=1h&group_by=sprite',
             mock.lastRequest().getEndpoint()
         );
+        Assert.isTrue(
+            String.isBlank(mock.lastRequest().getBody()),
+            'The query carries the values. The body must be empty.'
+        );
         Assert.areEqual(START, report.startTime);
         Assert.areEqual(FINISH, report.endTime);
         Assert.areEqual('1h', report.interval);
@@ -91,6 +95,10 @@ private class SpritesUsageApiTest {
         Test.stopTest();
         Assert.areEqual('GET', mock.lastRequest().getMethod());
         Assert.areEqual(BASE + '/v1/usage/spr_1?start=2026-01-01T00%3A00%3A00Z', mock.lastRequest().getEndpoint());
+        Assert.isTrue(
+            String.isBlank(mock.lastRequest().getBody()),
+            'The query carries the values. The body must be empty.'
+        );
     }
 
     @IsTest
@@ -107,6 +115,10 @@ private class SpritesUsageApiTest {
         Assert.areEqual(
             BASE + '/v1/usage/filters/sprites?start=2026-01-01T00%3A00%3A00Z&end=2026-01-02T00%3A00%3A00Z',
             mock.lastRequest().getEndpoint()
+        );
+        Assert.isTrue(
+            String.isBlank(mock.lastRequest().getBody()),
+            'The query carries the values. The body must be empty.'
         );
         Assert.areEqual(new List<String>{ 'spr_1', 'spr_2' }, result.spriteRefs);
         Assert.areEqual(START, result.startTime);

@@ -2,6 +2,7 @@
 """Checks that each spec operation has an Apex method and a test. Writes docs/operations.md.
 
 The test of each operation must call the method, assert the HTTP method, and assert the endpoint.
+If the operation has a request body, the test must also assert the body.
 """
 import json
 import re
@@ -85,7 +86,7 @@ def test_body(cls: str, method: str) -> str:
     return text[match.end() : end if end != -1 else len(text)]
 
 
-def check_test(op_id: str, verb: str, method: str, tcls: str, tmethod: str) -> list:
+def check_test(op_id: str, verb: str, method: str, tcls: str, tmethod: str, has_body: bool) -> list:
     body = test_body(tcls, tmethod)
     if not body:
         return []
@@ -96,6 +97,8 @@ def check_test(op_id: str, verb: str, method: str, tcls: str, tmethod: str) -> l
         errors.append(f"test {tcls}.{tmethod} does not assert HTTP method {verb} for {op_id}")
     if "getEndpoint()" not in body:
         errors.append(f"test {tcls}.{tmethod} does not assert the endpoint for {op_id}")
+    if has_body and not re.search(r"lastJsonBody\(\)|getBody\(\)|getBodyAsBlob\(\)", body):
+        errors.append(f"test {tcls}.{tmethod} does not assert the request body for {op_id}")
     return errors
 
 
@@ -105,10 +108,10 @@ def main() -> int:
     for path, item in spec["paths"].items():
         for verb, op in item.items():
             if verb in ("get", "post", "put", "delete", "patch"):
-                ops.append((op["operationId"], verb.upper(), path))
+                ops.append((op["operationId"], verb.upper(), path, "requestBody" in op))
     errors = []
     rows = ["| # | operationId | HTTP | Apex method | Test |", "| --- | --- | --- | --- | --- |"]
-    for i, (op_id, verb, path) in enumerate(ops, 1):
+    for i, (op_id, verb, path, has_body) in enumerate(ops, 1):
         if op_id not in MAP:
             errors.append(f"no mapping: {op_id}")
             continue
@@ -117,7 +120,7 @@ def main() -> int:
             errors.append(f"missing method {cls}.{method} for {op_id}")
         if not has_method(tcls, tmethod, True):
             errors.append(f"missing test {tcls}.{tmethod} for {op_id}")
-        errors += check_test(op_id, verb, method, tcls, tmethod)
+        errors += check_test(op_id, verb, method, tcls, tmethod, has_body)
         rows.append(f"| {i} | `{op_id}` | `{verb} {path}` | `{cls}.{method}` | `{tcls}.{tmethod}` |")
     extra = set(MAP) - {o[0] for o in ops}
     errors += [f"mapping for unknown operation: {e}" for e in sorted(extra)]

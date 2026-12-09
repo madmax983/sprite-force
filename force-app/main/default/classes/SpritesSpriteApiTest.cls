@@ -158,6 +158,11 @@ private class SpritesSpriteApiTest {
             BASE + '/v1/sprites?prefix=my&max_results=25&continuation_token=tok-1',
             mock.lastRequest().getEndpoint()
         );
+
+        Assert.isTrue(
+            String.isBlank(mock.lastRequest().getBody()),
+            'The query carries the values. The body must be empty.'
+        );
         Assert.areEqual('application/json', mock.lastRequest().getHeader('Accept'));
         Assert.areEqual(1, page.sprites.size());
         Assert.areEqual('my-sprite', page.sprites[0].name);
@@ -219,7 +224,7 @@ private class SpritesSpriteApiTest {
     @IsTest
     static void listAllSpritesStopsAtCalloutLimit() {
         SpritesHttpMock mock = SpritesHttpMock.install().enqueue(200, listJson(SPRITE_JSON, true, 'tok-2'));
-        SpritesSpriteApi.calloutLimitForTest = 1;
+        SpritesSpriteApi.calloutsLeftForTest = 0;
         Test.startTest();
         try {
             SpritesHttpMock.client().sprites().listAllSprites(null, 5);
@@ -228,7 +233,7 @@ private class SpritesSpriteApiTest {
             Assert.isTrue(e.getMessage().contains('callout limit'), e.getMessage());
         }
         Test.stopTest();
-        Assert.areEqual(1, mock.requests.size());
+        Assert.areEqual(0, mock.requests.size());
     }
 
     @IsTest

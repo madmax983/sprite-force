@@ -76,6 +76,8 @@ private class SpritesExecApiTest {
         Assert.isFalse(text.contains('secret-2'), text);
         Assert.isTrue(text.contains('API_KEY=***'), text);
         Assert.isTrue(text.contains('env'), text);
+        req.env = null;
+        Assert.isTrue(req.toString().contains('env=()'), req.toString());
     }
 
     @IsTest
@@ -130,8 +132,10 @@ private class SpritesExecApiTest {
 
     @IsTest
     static void decodeUnknownFrameTypeThrows() {
+        SpritesExecModels.ExecResult result = new SpritesExecModels.ExecResult(hex('05ff0300'));
+        Assert.areEqual(hex('05ff0300'), result.getRawOutput());
         try {
-            new SpritesExecModels.ExecResult(hex('05ff0300'));
+            result.getExitCode();
             Assert.fail('Expected SpritesException');
         } catch (SpritesException e) {
             Assert.isTrue(e.getMessage().contains('0x05'), e.getMessage());

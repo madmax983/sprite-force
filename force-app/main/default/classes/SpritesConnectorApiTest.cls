@@ -35,6 +35,10 @@ private class SpritesConnectorApiTest {
         Test.stopTest();
         Assert.areEqual('GET', mock.lastRequest().getMethod());
         Assert.areEqual(CONN + '?provider=openrouter', mock.lastRequest().getEndpoint());
+        Assert.isTrue(
+            String.isBlank(mock.lastRequest().getBody()),
+            'The query carries the values. The body must be empty.'
+        );
         SpritesConnectorModels.Connector c = items[0];
         Assert.areEqual('conn_1', c.id);
         Assert.areEqual('openrouter', c.provider);
@@ -392,6 +396,10 @@ private class SpritesConnectorApiTest {
                 '&redirect_uri=https%3A%2F%2Fexample.com%2Fcb&state=st-1&site_url=https%3A%2F%2Fforum.example.com' +
                 '&application_name=App&auth_redirect=https%3A%2F%2Fexample.com%2Fdone&user_id=u1',
             mock.lastRequest().getEndpoint()
+        );
+        Assert.isTrue(
+            String.isBlank(mock.lastRequest().getBody()),
+            'The query carries the values. The body must be empty.'
         );
         Assert.areEqual('https://github.com/login/oauth/authorize?x=1', auth.authorizeUrl);
         Assert.areEqual('st-1', auth.state);

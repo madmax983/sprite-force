@@ -4,7 +4,7 @@
 public with sharing class SpritesSpriteApi {
     private static final Integer MAX_PAGE_SIZE = 500;
     @TestVisible
-    private static Integer calloutLimitForTest;
+    private static Integer calloutsLeftForTest;
     private final SpritesHttp http;
 
     /**
@@ -44,8 +44,10 @@ public with sharing class SpritesSpriteApi {
         List<SpritesSpriteModels.Sprite> all = new List<SpritesSpriteModels.Sprite>();
         String token = null;
         for (Integer page = 0; page < maxPages; page++) {
-            Integer calloutLimit = calloutLimitForTest == null ? Limits.getLimitCallouts() : calloutLimitForTest;
-            if (Limits.getCallouts() >= calloutLimit) {
+            Integer calloutsLeft = calloutsLeftForTest == null
+                ? Limits.getLimitCallouts() - Limits.getCallouts()
+                : calloutsLeftForTest;
+            if (calloutsLeft < 1) {
                 throw new SpritesException('Sprites: the callout limit stops listSprites.');
             }
             SpritesSpriteModels.ListSpritesRequest request = new SpritesSpriteModels.ListSpritesRequest();
