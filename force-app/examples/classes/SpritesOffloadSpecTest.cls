@@ -118,4 +118,58 @@ private class SpritesOffloadSpecTest {
     static void rejectsBlankSpriteName() {
         assertRejected(spec().withSprite(' '), 'spriteName');
     }
+
+    @IsTest
+    static void mapKeepsTheSettingsButNotTheInputs() {
+        SpritesOffloadSpec value = spec()
+            .withSprite('worker-1')
+            .withWorkRoot('/var/tmp/w')
+            .withInput('main.py', Blob.valueOf('print(1)'))
+            .withContext('recordId', 'record-1')
+            .withPolling(3, 7);
+
+        Map<String, Object> data = value.toMap();
+        Assert.isFalse(data.containsKey('inputFiles'));
+        // The map goes through JSON, as in a record field.
+        SpritesOffloadSpec copy = SpritesOffloadSpec.fromMap(
+            (Map<String, Object>) JSON.deserializeUntyped(JSON.serialize(data))
+        );
+
+        Assert.areEqual('job-1', copy.jobId);
+        Assert.areEqual(new List<String>{ 'python3', 'main.py' }, copy.command);
+        Assert.areEqual('out/result.json', copy.outputFile);
+        Assert.areEqual(HANDLER, copy.handlerClass);
+        Assert.areEqual('worker-1', copy.getSpriteName());
+        Assert.isFalse(copy.deleteSprite);
+        Assert.areEqual('/var/tmp/w/job-1', copy.getWorkDir());
+        Assert.areEqual(new Map<String, String>{ 'recordId' => 'record-1' }, copy.context);
+        Assert.areEqual(3, copy.pollMinutes);
+        Assert.areEqual(7, copy.maxPolls);
+        Assert.areEqual(0, copy.inputFiles.size());
+    }
+
+    @IsTest
+    static void mapOfTheDefaultSpriteKeepsTheDefault() {
+        SpritesOffloadSpec copy = SpritesOffloadSpec.fromMap(spec().toMap());
+        Assert.areEqual('sf-job-1', copy.getSpriteName());
+        Assert.isTrue(copy.deleteSprite);
+    }
+
+    @IsTest
+    static void fromMapRejectsBadData() {
+        Map<String, Object> data = spec().toMap();
+        data.put('command', 'python3');
+        try {
+            SpritesOffloadSpec.fromMap(data);
+            Assert.fail('Expected SpritesException');
+        } catch (SpritesException e) {
+            Assert.isTrue(e.getMessage().contains('spec'), e.getMessage());
+        }
+        try {
+            SpritesOffloadSpec.fromMap(null);
+            Assert.fail('Expected SpritesException');
+        } catch (SpritesException e) {
+            Assert.isTrue(e.getMessage().contains('spec'), e.getMessage());
+        }
+    }
 }

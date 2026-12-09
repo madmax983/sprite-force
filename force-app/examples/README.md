@@ -16,23 +16,32 @@ Use a sprite when the work is too large for Apex limits: CPU time, heap, or a li
 | `SpritesOffloadFinalizer` | Cleans up and calls `onFailure` when a job stops with an error that it cannot catch. |
 | `SpritesSaveAsFileHandler` | Handler. Saves the output (or the error) as a File on a record. |
 | `SpritesWorker` | Sets up a worker sprite: a service that stays on the sprite and runs jobs from a folder queue. |
-| `SpritesWorkerJob` | Queueable chain. Sends a job to the worker and polls for the result. |
+| `SpritesWorkerJob` | Queueable chain. Sends a job to the worker and polls for the result. With `startWithEvents`, it does not poll. |
+| `SpritesWorkerProtocol` | The queue file protocol of the worker: job file, result file, cleanup. |
+| `Sprites_Job__c` | Custom object. One record for each job that reports with an event. |
+| `Sprites_Job_Event__e` | Platform Event. The worker publishes it when a job ends. |
+| `SpritesJobEvents` | The logic of the trigger `SpritesJobEventTrigger`. Claims the job and starts the result step. |
+| `SpritesWorkerResultJob` | Queueable. Reads the result of one job, cleans up, and calls the handler. |
+| `SpritesWorkerResultFinalizer` | Marks the job Failed and calls `onFailure` when a result step stops with an error. |
+| `SpritesWorkerSweeper` | Schedulable. Ends jobs that got no event. |
+| `SpritesJobRecords` | Reads and writes `Sprites_Job__c`. |
 | `SpritesPipelineForecastExample` | Full example. Runs a Monte Carlo forecast of the open opportunities of an account. |
 | `SpritesForecastScript` | Static resource. The Python script for the forecast. It uses only the standard library. |
 | `SpritesWorkerScript` | Static resource. The Python worker. It uses only the standard library. |
 
 ## Choose a Job
 
-| | Quick job | Background job | Worker job |
-| --- | --- | --- | --- |
-| Run time | Less than about 80 seconds | Minutes or hours (`pollMinutes` × `maxPolls`) | Minutes or hours (`pollMinutes` × `maxPolls`) |
-| Sprite | New for each job, or yours | New for each job, or yours | Your worker sprite. Set up one time. |
-| What runs | Any command | Any command | Only the tasks that you installed |
-| Callouts for each job | About 6 | About 8, plus 2 for each poll | About 9, plus 1 for each poll |
-| Apex jobs | 1 | 1 + one for each poll | 1 + one for each poll |
-| Limit | The 120 s total callout time for each transaction | The depth of the Queueable chain in your org | The depth of the Queueable chain in your org |
+| | Quick job | Background job | Worker job | Worker job with events |
+| --- | --- | --- | --- | --- |
+| Run time | Less than about 80 seconds | Minutes or hours (`pollMinutes` × `maxPolls`) | Minutes or hours (`pollMinutes` × `maxPolls`) | Minutes or hours (`pollMinutes` × `maxPolls`) |
+| Sprite | New for each job, or yours | New for each job, or yours | Your worker sprite. Set up one time. | Your worker sprite, with Salesforce settings |
+| What runs | Any command | Any command | Only the tasks that you installed | Only the tasks that you installed |
+| Callouts for each job | About 6 | About 8, plus 2 for each poll | About 9, plus 1 for each poll | About 11 |
+| Apex jobs | 1 | 1 + one for each poll | 1 + one for each poll | 2 (submit, result) |
+| Delay after the end | None | Up to `pollMinutes` | Up to `pollMinutes` | Seconds |
+| Limit | The 120 s total callout time for each transaction | The depth of the Queueable chain in your org | The depth of the Queueable chain in your org | Platform Event limits of your org |
 
-Use the worker job when you send many jobs of the same kind. The sprite, the service, and the scripts are already there. A job sends only its data.
+Use the worker job when you send many jobs of the same kind. The sprite, the service, and the scripts are already there. A job sends only its data. Use events when you send many jobs, or when you need the result soon: no Apex job waits and polls.
 
 ## How the Background Job Works
 
@@ -136,6 +145,83 @@ SpritesOffloadSpec spec = new SpritesOffloadSpec(
 SpritesWorkerJob.start(spec);
 ```
 
+## Get the Result with Platform Events
+
+`SpritesWorkerJob.startWithEvents(spec)` does not poll. The worker publishes the Platform Event `Sprites_Job_Event__e` when the job ends. Salesforce then reads the result.
+
+```mermaid
+sequenceDiagram
+    participant U as Your Apex
+    participant SF as Salesforce
+    participant API as Sprites API
+    participant W as Worker service on the sprite
+    U->>SF: SpritesWorkerJob.startWithEvents(spec)
+    SF->>SF: Insert Sprites_Job__c (Queued), enqueue the submit step
+    SF->>API: Check the service and config/salesforce.json, upload inputs
+    SF->>API: Write inbox/<id>.json with "notify": "event"
+    SF->>SF: Sprites_Job__c: Submitted
+    W->>W: Run the task, write done/<id>.json and outbox/<id>.json
+    W->>SF: OAuth client credentials: get a token
+    W->>SF: POST Sprites_Job_Event__e {Job_Id__c, Status__c}
+    SF->>SF: SpritesJobEventTrigger: Completing, enqueue SpritesWorkerResultJob
+    SF->>API: readFile(done/<id>.json), readFile(output), delete the job files
+    SF->>SF: handler.onComplete or onFailure. Succeeded or Failed.
+```
+
+The event is only a signal. Salesforce always reads the result file from the sprite. An event for an unknown job, or for a job that has ended, does nothing.
+
+What happens when something goes wrong:
+
+- The publish fails: the event stays in `outbox/`. The worker tries again after 5 s, 10 s, 20 s, and so on, up to 10 minutes. If Salesforce or the network fails, all events wait, so the worker loop stays fast. It sends at most 20 events in one pass, with a 10 s timeout for each request, and it does not follow redirects. It keeps events for 7 days. It never logs the secret or the token.
+- The result is not there yet (for example, a false event): the job goes back to Submitted.
+- No event comes: `SpritesWorkerSweeper` finds the job 5 minutes after its deadline. If there is no result, it takes the job back from the inbox and calls `onFailure`.
+- A temporary API error: the result step tries again each minute, up to 30 times. Then the sweeper starts a new step after 60 minutes.
+- A handler throws, or a result step stops at a limit: all its DML is rolled back. `SpritesWorkerResultFinalizer` deletes the job files, marks the job Failed, and calls `onFailure`. This is the same as in poll mode: the output is lost, and the handler gets the reason.
+- Two result steps for the same job: each step has a claim key. Only the step with the current key calls the handler.
+- The trigger fails (for example, a record lock): the platform sends the events again, up to 4 times.
+- The worker stops after it wrote the result: the new worker keeps the result and publishes the event.
+
+Set up (one time):
+
+1. Assign the permission set **Sprites Job User** to each user that starts jobs. Assign it also to the user that runs the trigger (step 5).
+2. Make an integration user with the permission set **Sprites Worker Publisher**. Give it no other access.
+3. Make an External Client App (or a Connected App) with the OAuth client credentials flow. Set the integration user as the run-as user. Note the consumer key and the consumer secret.
+4. Write the settings to the worker sprite. Do not send the secret through Apex: Anonymous Apex code goes to the debug log. Use the Sprites API from your computer. The worker sets the file mode to `600`.
+
+   ```bash
+   curl -X PUT -H "Authorization: Bearer $SPRITES_TOKEN" --data-binary @salesforce.json "https://api.sprites.dev/v1/sprites/report-worker/fs/write?path=%2Fvar%2Ftmp%2Fsalesforce-worker%2Fconfig%2Fsalesforce.json&mode=0600&mkdirParents=true"
+   ```
+
+   `salesforce.json`:
+
+   ```json
+   {
+     "loginUrl": "https://your-domain.my.salesforce.com",
+     "clientId": "<consumer key>",
+     "clientSecret": "<consumer secret>"
+   }
+   ```
+
+   Optional keys: `apiVersion` (default `62.0`) and `eventName` (default `Sprites_Job_Event__e`).
+
+5. Choose the user that runs the trigger. By default it is the Automated Process user. That user must make callouts with the Named Credential `Sprites`, and the handler runs as that user. Set a `PlatformEventSubscriberConfig` for `SpritesJobEventTrigger` with a user that has access to the Named Credential and the permission set **Sprites Job User**.
+6. If the sprite has a network policy, allow your Salesforce domain.
+7. Schedule the sweeper (Anonymous Apex):
+
+   ```apex
+   SpritesWorkerSweeper.schedule('Sprites worker sweeper');
+   ```
+
+Send a job:
+
+```apex
+Id trackingId = SpritesWorkerJob.startWithEvents(spec);
+```
+
+The spec is the same as for `start`. `pollMinutes × maxPolls` is the time limit of the job. The method returns the `Sprites_Job__c` record. Its `Status__c` is Queued, Submitted, Completing, Succeeded, or Failed. `Message__c` holds the failure text.
+
+A job ID can be used again after its job ended. While a job with the same ID runs, `startWithEvents` throws `SpritesException`.
+
 ## Run the Forecast Example
 
 1. Set up the Named Credential `Sprites`. See the root [README](../../README.md).
@@ -219,6 +305,10 @@ public with sharing class MyReportHandler implements SpritesOffloadHandler {
 - **Idle sprites.** The examples assume that a sprite does not suspend while a service runs, and that the service starts again when the sprite wakes.
 - **File owner.** The file system API creates the job folder `jobs/<id>`. If the service uses another Linux user and is not root, the task cannot write its output there. This case is not tested.
 - **Worker updates.** `SpritesWorker.install` restarts a running worker. Jobs that run at that time fail.
+- **Salesforce credential on the sprite.** With events, the sprite holds a client secret. Give the integration user only the permission set Sprites Worker Publisher. Then a stolen secret can only publish job events, and a false event cannot change a result. Rotate the secret in the app if a sprite is lost.
+- **Event volume.** Each job publishes one event and uses one result Queueable. Check the Platform Event and async Apex allocations of your org. The trigger takes 20 events in one run, and sets a checkpoint for the rest.
+- **Handlers in event mode.** The handler runs as the trigger user (step 5 of the setup). It can make callouts before its own DML. It can enqueue one Queueable.
+- **Secret on the worker.** Tasks run as the same Linux user as the worker, so a task can read the settings file. Install only tasks that you trust. The worker refuses a settings file that other users can read, and a link.
 - **Tests.** Apex tests cannot chain Queueables. The tests read the next job from `chainedForTest`. The worker script has Python tests in `tests/worker`.
 
 ## Remove the Examples
@@ -229,4 +319,4 @@ The examples deploy with `force-app`. To leave them out, add this line to `.forc
 force-app/examples/**
 ```
 
-The decision records are [ADR 0005](../../docs/adr/0005-workload-offload.md) and [ADR 0006](../../docs/adr/0006-worker-sprite.md).
+The decision records are [ADR 0005](../../docs/adr/0005-workload-offload.md), [ADR 0006](../../docs/adr/0006-worker-sprite.md), and [ADR 0007](../../docs/adr/0007-platform-events.md).

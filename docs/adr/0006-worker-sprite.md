@@ -31,4 +31,4 @@ The Sprites API has file operations and services. It has no queue. A service can
 - Only installed tasks can run. A wrong job cannot run other code on the worker.
 - An update of the worker restarts it. Jobs that run at that time fail.
 - The worker keeps results for 7 days. Salesforce deletes the files of each job that it reads.
-- Polls add delay of up to `pollMinutes`. A push to Salesforce (Platform Events) would remove the delay. It needs a Salesforce credential on the sprite, so it is not in this example.
+- Polls add delay of up to `pollMinutes`. [ADR 0007](0007-platform-events.md) adds a push to Salesforce with Platform Events. Polling stays the default: it needs no Salesforce credential on the sprite.

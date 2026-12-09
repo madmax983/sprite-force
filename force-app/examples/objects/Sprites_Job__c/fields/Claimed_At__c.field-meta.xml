@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Claimed_At__c</fullName>
+    <description
+    >The time when the job went to Completing. The sweeper starts the result step again if it stays in Completing too long.</description>
+    <label>Claimed At</label>
+    <required>false</required>
+    <type>DateTime</type>
+</CustomField>

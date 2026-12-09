@@ -1,0 +1,25 @@
+RED: Apex review findings (one job for each result step, claim key, result finalizer, withdraw in the submit finalizer, trigger retry). Command: bash scripts/static-check.sh
+
+== Prettier
+== apex-ls (semantic check)
+/home/user/sprite-force/force-app/examples/classes/SpritesJobEventsTest.cls
+Error: line 60 at 32-59: Field is not visible: MAX_EVENTS
+Error: line 66 at 56-83: Field is not visible: MAX_EVENTS
+Error: line 68 at 24-51: Field is not visible: MAX_EVENTS
+Error: line 69 at 24-51: Field is not visible: MAX_EVENTS
+Error: line 70 at 57-84: Field is not visible: MAX_EVENTS
+Missing: line 76 at 22-53: No matching method found for 'shouldRetry' on 'SpritesJobEvents' taking arguments 'System.Integer'
+Warning: line 77 at 22-84: No matching method found for 'shouldRetry' on 'SpritesJobEvents' taking arguments 'any', likely due to unknown type
+Warning: line 78 at 23-81: No matching method found for 'shouldRetry' on 'SpritesJobEvents' taking arguments 'any', likely due to unknown type
+/home/user/sprite-force/force-app/examples/classes/SpritesWorkerJobEventsTest.cls
+Warning: line 213:26 to 217:9: No matching method found for 'markFailed' on 'SpritesJobRecords' taking arguments 'System.Id, System.String, any', did you mean to call 'public static void markFailed(System.Id recordId, System.String message)'?, likely due to unknown type
+Warning: line 223 at 23-106: No matching method found for 'markFailed' on 'SpritesJobRecords' taking arguments 'System.Id, System.String, any', did you mean to call 'public static void markFailed(System.Id recordId, System.String message)'?, likely due to unknown type
+/home/user/sprite-force/force-app/examples/classes/SpritesWorkerResultFinalizerTest.cls
+missing-type: line 67 at 12-40: No type declaration found for 'SpritesWorkerResultFinalizer'
+missing-type: line 87 at 12-40: No type declaration found for 'SpritesWorkerResultFinalizer'
+missing-type: line 100 at 12-40: No type declaration found for 'SpritesWorkerResultFinalizer'
+missing-type: line 119 at 12-40: No type declaration found for 'SpritesWorkerResultFinalizer'
+/home/user/sprite-force/force-app/examples/classes/SpritesWorkerResultJobTest.cls
+Error: line 103 at 41-57: No constructor defined with 2 arguments
+Error: line 237 at 64-86: No constructor defined with 2 arguments
+apex-ls: issues found

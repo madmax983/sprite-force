@@ -1,0 +1,17 @@
+RED: worker review findings (redirects, blocking, http errors, settings file, outbox body, backoff scope, URL checks). Command: python3 -m unittest tests/worker/test_events.py
+
+ERROR: test_bad_http_answer_keeps_the_event (tests.worker.test_events.EventTest.test_bad_http_answer_keeps_the_event)
+ERROR: test_one_pass_sends_a_limited_number_of_events (tests.worker.test_events.EventTest.test_one_pass_sends_a_limited_number_of_events)
+FAIL: test_config_folder_is_private (tests.worker.test_events.EventTest.test_config_folder_is_private)
+FAIL: test_event_body_comes_from_the_file_name_and_known_status (tests.worker.test_events.EventTest.test_event_body_comes_from_the_file_name_and_known_status)
+FAIL: test_new_event_for_a_job_id_has_no_old_wait (tests.worker.test_events.EventTest.test_new_event_for_a_job_id_has_no_old_wait)
+FAIL: test_only_http_201_sends_the_event (tests.worker.test_events.EventTest.test_only_http_201_sends_the_event)
+FAIL: test_redirect_is_not_followed (tests.worker.test_events.EventTest.test_redirect_is_not_followed)
+FAIL: test_server_error_pauses_all_events (tests.worker.test_events.EventTest.test_server_error_pauses_all_events)
+FAIL: test_settings_error_does_not_delay_each_event (tests.worker.test_events.EventTest.test_settings_error_does_not_delay_each_event)
+FAIL: test_settings_symlink_is_refused (tests.worker.test_events.EventTest.test_settings_symlink_is_refused)
+FAIL: test_settings_that_others_can_read_are_refused (tests.worker.test_events.EventTest.test_settings_that_others_can_read_are_refused)
+FAIL: test_token_with_control_characters_is_refused_and_not_logged (tests.worker.test_events.EventTest.test_token_with_control_characters_is_refused_and_not_logged)
+FAIL: test_url_with_user_info_or_bad_port_is_refused (tests.worker.test_events.EventTest.test_url_with_user_info_or_bad_port_is_refused)
+Ran 31 tests in 15.996s
+FAILED (failures=11, errors=2)

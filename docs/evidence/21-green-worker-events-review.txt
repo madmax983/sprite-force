@@ -1,0 +1,4 @@
+GREEN: worker review fixes. Command: python3 -m unittest discover -s tests/worker
+
+Ran 57 tests in 19.388s
+OK

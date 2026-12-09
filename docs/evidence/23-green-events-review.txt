@@ -1,0 +1,12 @@
+GREEN: review fixes (worker and Apex). Command: bash scripts/static-check.sh
+
+== Prettier
+Checking formatting...
+All matched files use Prettier code style!
+== apex-ls (semantic check)
+apex-ls: no issues
+== PMD
+PMD: no issues at priority 1-3
+== Worker script tests (Python)
+Ran 57 tests in 19.397s
+OK

@@ -159,6 +159,72 @@ public with sharing class SpritesOffloadSpec {
     }
 
     /**
+     * @description Gives the settings as a map for JSON, for example to save them in a record. The map does not
+     * hold the input files.
+     * @return The map.
+     */
+    public Map<String, Object> toMap() {
+        return new Map<String, Object>{
+            'jobId' => jobId,
+            'command' => command,
+            'outputFile' => outputFile,
+            'handlerClass' => handlerClass,
+            'context' => context,
+            'deleteSprite' => deleteSprite,
+            'pollMinutes' => pollMinutes,
+            'maxPolls' => maxPolls,
+            'workRoot' => workRoot,
+            'spriteName' => spriteName
+        };
+    }
+
+    /**
+     * @description Makes the settings from a map of `toMap`, after JSON. The input files are empty.
+     * @param data The map.
+     * @return The settings.
+     * @throws SpritesException If the map is not a spec map.
+     */
+    public static SpritesOffloadSpec fromMap(Map<String, Object> data) {
+        if (data == null) {
+            throw new SpritesException('Sprites: the spec map is null.');
+        }
+        if (!(data.get('command') instanceof List<Object>)) {
+            throw new SpritesException('Sprites: the spec map must have a command list.');
+        }
+        try {
+            List<String> command = new List<String>();
+            for (Object item : (List<Object>) data.get('command')) {
+                command.add((String) item);
+            }
+            SpritesOffloadSpec spec = new SpritesOffloadSpec(
+                (String) data.get('jobId'),
+                command,
+                (String) data.get('outputFile'),
+                (String) data.get('handlerClass')
+            );
+            Map<String, Object> context = (Map<String, Object>) data.get('context');
+            for (String key : context == null ? new Set<String>() : context.keySet()) {
+                spec.context.put(key, (String) context.get(key));
+            }
+            spec.spriteName = (String) data.get('spriteName');
+            // A missing value must not delete a sprite.
+            spec.deleteSprite = (Boolean) data.get('deleteSprite') == true;
+            if (data.get('pollMinutes') != null) {
+                spec.pollMinutes = (Integer) data.get('pollMinutes');
+            }
+            if (data.get('maxPolls') != null) {
+                spec.maxPolls = (Integer) data.get('maxPolls');
+            }
+            if (data.get('workRoot') != null) {
+                spec.workRoot = (String) data.get('workRoot');
+            }
+            return spec;
+        } catch (TypeException e) {
+            throw new SpritesException('Sprites: the spec map has a value of the wrong type.', e);
+        }
+    }
+
+    /**
      * @description Checks the settings. Call it before the first callout.
      * @throws SpritesException If a setting is not valid.
      */

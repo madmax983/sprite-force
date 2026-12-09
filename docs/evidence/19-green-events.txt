@@ -1,0 +1,15 @@
+GREEN: Platform Event push (worker publisher, Apex, metadata). Command: bash scripts/static-check.sh
+
+== Prettier
+Checking formatting...
+All matched files use Prettier code style!
+== apex-ls (semantic check)
+apex-ls: no issues
+== PMD
+PMD: no issues at priority 1-3
+== Worker script tests (Python)
+Ran 42 tests in 11.688s
+OK
+
+Command: python3 scripts/trace-operations.py
+52 operations, 0 errors

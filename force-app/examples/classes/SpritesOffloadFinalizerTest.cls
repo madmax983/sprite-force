@@ -87,4 +87,49 @@ private class SpritesOffloadFinalizerTest {
         Assert.areEqual(0, mock.requests.size());
         Assert.areEqual(0, [SELECT COUNT() FROM ContentVersion]);
     }
+
+    private static SpritesOffloadSpec workerSpec() {
+        return new SpritesOffloadSpec('fin1', new List<String>{ 'count.sh' }, 'out.txt', 'SpritesSaveAsFileHandler')
+            .withSprite('worker-1')
+            .withWorkRoot('/var/tmp/salesforce-worker/jobs');
+    }
+
+    @IsTest
+    static void unhandledExceptionWithdrawsTheEventJobAndMarksItFailed() {
+        Sprites_Job__c job = new Sprites_Job__c(Job_Id__c = 'fin1', Status__c = 'Queued');
+        insert job;
+        SpritesHttpMock mock = SpritesHttpMock.install()
+            .enqueue(200, '{"count":1,"deleted":[]}')
+            .enqueue(200, '{"count":1,"deleted":[]}')
+            .enqueue(404, '{"error":"not found"}');
+        Test.startTest();
+        new SpritesOffloadFinalizer(workerSpec(), null, job.Id)
+            .execute(new StubContext(ParentJobResult.UNHANDLED_EXCEPTION, new StringException('Unable to lock row')));
+        Test.stopTest();
+
+        // The job file can be in the inbox. Take it back, so the worker does not run the job without its inputs.
+        Assert.areEqual(3, mock.requests.size());
+        Assert.areEqual(
+            'callout:Sprites/v1/sprites/worker-1/fs/delete?path=%2Fvar%2Ftmp%2Fsalesforce-worker%2Finbox%2Ffin1.json',
+            mock.requests[0].getEndpoint()
+        );
+        Sprites_Job__c saved = [SELECT Status__c, Message__c FROM Sprites_Job__c WHERE Id = :job.Id];
+        Assert.areEqual('Failed', saved.Status__c);
+        Assert.isTrue(saved.Message__c.contains('Unable to lock row'), saved.Message__c);
+    }
+
+    @IsTest
+    static void unhandledExceptionLeavesAJobThatAResultStepOwns() {
+        // The worker ended the job and the trigger claimed it before the submit step stopped.
+        Sprites_Job__c job = new Sprites_Job__c(Job_Id__c = 'fin1', Status__c = 'Completing');
+        insert job;
+        SpritesHttpMock mock = SpritesHttpMock.install();
+        Test.startTest();
+        new SpritesOffloadFinalizer(workerSpec(), null, job.Id)
+            .execute(new StubContext(ParentJobResult.UNHANDLED_EXCEPTION, new StringException('Unable to lock row')));
+        Test.stopTest();
+
+        Assert.areEqual(0, mock.requests.size());
+        Assert.areEqual('Completing', [SELECT Status__c FROM Sprites_Job__c WHERE Id = :job.Id].Status__c);
+    }
 }
