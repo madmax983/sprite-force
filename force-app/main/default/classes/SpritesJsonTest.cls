@@ -73,7 +73,7 @@ private class SpritesJsonTest {
         Assert.areEqual(5L, SpritesJson.getLong(m, 'i'));
         Assert.areEqual(9007199254740993L, SpritesJson.getLong(m, 'big'));
         Assert.areEqual(1.5, SpritesJson.getDecimal(m, 'd'));
-        Assert.areEqual(5, SpritesJson.getDecimal(m, 'i'));
+        Assert.areEqual(Decimal.valueOf(5), SpritesJson.getDecimal(m, 'i'));
         Assert.areEqual(1, SpritesJson.getInteger(m, 'd'));
         Assert.areEqual(7, SpritesJson.getInteger(m, 's'));
         Assert.isNull(SpritesJson.getInteger(m, 'nil'));
@@ -114,6 +114,10 @@ private class SpritesJsonTest {
         Assert.areEqual('y', SpritesJson.getMap(m, 'o').get('x'));
         Assert.isNull(SpritesJson.getStringList(m, 'nil'));
         Assert.isNull(SpritesJson.getMapList(m, 'missing'));
+        Assert.areEqual(0, SpritesJson.getMapListOrEmpty(m, 'missing').size());
+        Assert.areEqual(2, SpritesJson.getMapListOrEmpty(m, 'ml').size());
+        Assert.areEqual(0, SpritesJson.toMapList(null).size());
+        Assert.areEqual(1, SpritesJson.toMapList(new List<Object>{ 'x', new Map<String, Object>() }).size());
         Assert.isNull(SpritesJson.getMap(m, 'nil'));
         Assert.isNull(SpritesJson.getMap(m, 'notList'));
         Assert.isNull(SpritesJson.getStringList(m, 'notList'));

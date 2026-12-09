@@ -223,6 +223,17 @@ public with sharing class SpritesJson {
     }
 
     /**
+     * @description Reads a JSON array of objects. A missing or null array gives an empty list.
+     * @param m The map. Can be null.
+     * @param key The key.
+     * @return The list. Never null.
+     */
+    public static List<Map<String, Object>> getMapListOrEmpty(Map<String, Object> m, String key) {
+        List<Map<String, Object>> result = getMapList(m, key);
+        return result == null ? new List<Map<String, Object>>() : result;
+    }
+
+    /**
      * @description Keeps the objects of a list. Items that are not objects are skipped.
      * @param items The list. Can be null.
      * @return The objects. Never null.

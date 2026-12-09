@@ -1,0 +1,45 @@
+# CLAUDE.md
+
+Apex client for the Sprites API. Source spec: `docs/spec/openapi-2026-01-09.json`.
+
+## Rules
+
+- Write the test first (RED). Then write the minimum code (GREEN). Then refactor.
+- Each public method has a test. The test asserts the HTTP method, URL, query, and body.
+- Only `SpritesHttp` calls `Http.send`.
+- Models map JSON manually (`toMap`, map constructors). Apex names use camelCase.
+- Do not use reserved words as names: `limit`, `list`, `delete`, `update`, `end`. Apex names ignore case.
+- Inner classes cannot have static methods. Put factories in the outer class.
+- Validate arguments with `SpritesValidator` before the callout.
+- Request models with secrets override `toString()` to hide them.
+- Comments and docs use ASD-STE100 style: short sentences, active voice, simple words.
+
+## Commands
+
+```bash
+npm ci
+```
+
+```bash
+npm run check
+```
+
+```bash
+python3 scripts/trace-operations.py
+```
+
+`npm run check` runs Prettier, apex-ls, and PMD. The first run downloads jars to `tools/lib` with Maven.
+
+## Layout
+
+- `force-app/main/default/classes`: Apex classes and tests.
+- `docs/planning.md`: plan and acceptance criteria.
+- `docs/acceptance.md`: evidence for each acceptance criterion.
+- `docs/adr/`: decisions.
+- `docs/evidence/`: RED and GREEN logs of the static gates.
+- `scripts/`: static checks, operation trace, coverage gate.
+- `tools/`: PMD rules and the Maven file for the check tools.
+
+## Runtime Tests
+
+This repository has no org. CI runs Apex tests in a scratch org when the secret `SF_AUTH_URL` exists.

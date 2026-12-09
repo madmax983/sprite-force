@@ -24,6 +24,14 @@ public class SpritesHttpMock implements HttpCalloutMock {
     }
 
     /**
+     * @description Makes a client that uses the test base URL and token.
+     * @return The client.
+     */
+    public static SpritesClient client() {
+        return new SpritesClient(new SpritesConfig(TEST_BASE_URL).withBearerToken(TEST_TOKEN));
+    }
+
+    /**
      * @description Queues a JSON response.
      * @param status HTTP status.
      * @param body Body text.
@@ -89,6 +97,14 @@ public class SpritesHttpMock implements HttpCalloutMock {
      */
     public HttpRequest lastRequest() {
         return requests.isEmpty() ? null : requests[requests.size() - 1];
+    }
+
+    /**
+     * @description Parses the JSON body of the last request.
+     * @return The body as a map.
+     */
+    public Map<String, Object> lastJsonBody() {
+        return (Map<String, Object>) JSON.deserializeUntyped(lastRequest().getBody());
     }
 
     /**

@@ -29,7 +29,7 @@ Question: "How can we make this client fail?" Each answer gives a control.
 
 | Way to fail | Control |
 | --- | --- |
-| Put the token in code or in debug logs. | Named Credential is the default. `SpritesConfig.toString()` hides the token. |
+| Put the token in code or in debug logs. | Named Credential is the default. `SpritesConfig.toString()` and request models hide secrets. |
 | Send a blank sprite name. The URL becomes `/v1/sprites/`, and the call lists sprites. | Validate all path parameters. Throw `SpritesException` before the callout. |
 | A name with `/` or `?` changes the URL. | Encode each path segment. |
 | Ignore an `error` event in a 200 stream. The caller thinks the checkpoint is created. | Action streams throw `SpritesStreamException` on an `error` event. |
@@ -128,6 +128,7 @@ ADRs: [0001 structure](adr/0001-client-structure.md), [0002 auth](adr/0002-authe
 | AC-20 | CI runs static checks. CI runs org tests with a coverage gate (90 %) when the secret `SF_AUTH_URL` exists. |
 | AC-21 | Docs use ASD-STE100 style: README, CLAUDE.md, ADRs, and short doc comments on public APIs. |
 | AC-22 | A test mock (`SpritesHttpMock`) is available to subscribers. |
+| AC-23 | Request models that hold secrets (API key, tokens, OAuth code) hide them in `toString()`. |
 
 ## 6. Test Strategy
 

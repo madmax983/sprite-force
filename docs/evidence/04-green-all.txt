@@ -1,0 +1,8 @@
+== Prettier
+Checking formatting...
+All matched files use Prettier code style!
+== apex-ls (semantic check)
+apex-ls: no issues
+== PMD
+[main] INFO net.sourceforge.pmd.cli - Found no violations.
+PMD: no issues at priority 1-3

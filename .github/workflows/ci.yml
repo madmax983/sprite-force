@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: tools/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - name: Operation trace (52 spec operations)
+        run: |
+          python3 scripts/trace-operations.py
+          git diff --exit-code docs/operations.md
+      - name: Prettier, apex-ls, PMD
+        run: bash scripts/static-check.sh
+
+  org-tests:
+    name: Apex tests in a scratch org
+    needs: static
+    runs-on: ubuntu-latest
+    env:
+      SF_AUTH_URL: ${{ secrets.SF_AUTH_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for the Dev Hub secret
+        id: secret
+        run: |
+          if [ -z "$SF_AUTH_URL" ]; then
+            echo "SF_AUTH_URL is not set. Org tests are skipped."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.secret.outputs.present == 'true'
+        with:
+          node-version: "20"
+      - name: Install Salesforce CLI
+        if: steps.secret.outputs.present == 'true'
+        run: npm install --global @salesforce/cli
+      - name: Log in to the Dev Hub
+        if: steps.secret.outputs.present == 'true'
+        run: |
+          echo "$SF_AUTH_URL" > ./sfdx-auth-url.txt
+          sf org login sfdx-url --sfdx-url-file ./sfdx-auth-url.txt --alias devhub --set-default-dev-hub
+          rm ./sfdx-auth-url.txt
+      - name: Create a scratch org
+        if: steps.secret.outputs.present == 'true'
+        run: sf org create scratch --definition-file config/project-scratch-def.json --alias ci --set-default --duration-days 1 --wait 15
+      - name: Deploy
+        if: steps.secret.outputs.present == 'true'
+        run: sf project deploy start --target-org ci --wait 15
+      - name: Run Apex tests
+        if: steps.secret.outputs.present == 'true'
+        run: |
+          sf apex run test --target-org ci --test-level RunLocalTests --code-coverage --result-format json --wait 20 > test-results.json || true
+          node scripts/check-coverage.js test-results.json 90
+      - name: Delete the scratch org
+        if: always() && steps.secret.outputs.present == 'true'
+        run: sf org delete scratch --target-org ci --no-prompt || true
