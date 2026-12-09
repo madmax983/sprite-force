@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ruleset name="sprite-force"
+    xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+    <description>PMD rules for the Sprites Apex client.</description>
+    <rule ref="category/apex/bestpractices.xml">
+        <!-- Each test uses Assert class methods. The rule does not see the helper asserts. -->
+        <exclude name="ApexUnitTestClassShouldHaveAsserts"/>
+        <!-- The client has no DML, SOQL, or sharing logic. runAs gives no value. -->
+        <exclude name="ApexUnitTestClassShouldHaveRunAs"/>
+        <!-- Assert failures show expected and actual values. A message is optional. -->
+        <exclude name="ApexAssertionsShouldIncludeMessage"/>
+    </rule>
+    <rule ref="category/apex/codestyle.xml">
+        <!-- Models use one inner class for each schema. -->
+        <exclude name="FieldDeclarationsShouldBeAtStart"/>
+    </rule>
+    <rule ref="category/apex/design.xml">
+        <!-- An API client has many public methods and fields by design. -->
+        <exclude name="ExcessivePublicCount"/>
+        <exclude name="TooManyFields"/>
+        <exclude name="ExcessiveParameterList"/>
+        <exclude name="AvoidDeeplyNestedIfStmts"/>
+        <exclude name="CognitiveComplexity"/>
+        <exclude name="CyclomaticComplexity"/>
+        <exclude name="StdCyclomaticComplexity"/>
+        <exclude name="NcssMethodCount"/>
+        <exclude name="NcssTypeCount"/>
+        <exclude name="ExcessiveClassLength"/>
+    </rule>
+    <rule ref="category/apex/documentation.xml">
+        <!-- Doc comments are required on public types and methods only. -->
+        <exclude name="ApexDoc"/>
+    </rule>
+    <rule ref="category/apex/errorprone.xml"/>
+    <rule ref="category/apex/performance.xml"/>
+    <rule ref="category/apex/security.xml">
+        <!-- No SOQL or DML. Remote calls are the purpose of the package. -->
+        <exclude name="ApexSuggestUsingNamedCred"/>
+    </rule>
+</ruleset>

@@ -1,0 +1,10 @@
+node_modules/
+.sfdx/
+.sf/
+.localdevserver/
+tools/lib/
+tools/target/
+.apexlink/
+coverage/
+test-results/
+*.log

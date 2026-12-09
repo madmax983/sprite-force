@@ -1,0 +1,10 @@
+{
+  "trailingComma": "none",
+  "printWidth": 120,
+  "tabWidth": 4,
+  "plugins": ["prettier-plugin-apex", "@prettier/plugin-xml"],
+  "overrides": [
+    { "files": "**/*.{cls,trigger}", "options": { "parser": "apex" } },
+    { "files": "**/*.{md,json,yml,yaml}", "options": { "tabWidth": 2 } }
+  ]
+}
