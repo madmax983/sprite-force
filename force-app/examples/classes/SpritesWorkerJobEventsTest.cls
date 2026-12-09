@@ -210,10 +210,16 @@ private class SpritesWorkerJobEventsTest {
     static void markFailedSavesTheReason() {
         Id recordId = SpritesWorkerJob.startWithEvents(spec(null));
 
-        SpritesJobRecords.markFailed(recordId, 'The Apex job stopped with an error: LimitException');
+        Boolean changed = SpritesJobRecords.markFailed(
+            recordId,
+            'The Apex job stopped with an error: LimitException',
+            SpritesJobRecords.WAITING_STATUSES
+        );
+        Assert.isTrue(changed);
 
         Sprites_Job__c saved = tracking('w1');
         Assert.areEqual('Failed', saved.Status__c);
         Assert.isTrue(saved.Message__c.contains('LimitException'), saved.Message__c);
+        Assert.isFalse(SpritesJobRecords.markFailed(recordId, 'again', SpritesJobRecords.WAITING_STATUSES));
     }
 }

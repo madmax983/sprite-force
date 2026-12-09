@@ -34,7 +34,8 @@ private class SpritesJobEventsTest {
         // The event can come before the submit step saves Submitted.
         Assert.areEqual('Completing', saved.get('w2').Status__c);
         Assert.areEqual('Submitted', saved.get('w3').Status__c);
-        Assert.areEqual(1, Limits.getQueueableJobs());
+        // One result step for each job.
+        Assert.areEqual(2, Limits.getQueueableJobs());
     }
 
     @IsTest
@@ -53,18 +54,28 @@ private class SpritesJobEventsTest {
     }
 
     @IsTest
-    static void eventsGoToResultStepsOfTenJobs() {
+    static void oneRunUsesAtMostTheMaximumOfEvents() {
         List<Sprites_Job__c> jobs = new List<Sprites_Job__c>();
         List<Sprites_Job_Event__e> events = new List<Sprites_Job_Event__e>();
-        for (Integer i = 0; i < 21; i++) {
+        for (Integer i = 0; i < SpritesJobEvents.MAX_EVENTS + 1; i++) {
             jobs.add(job('w' + i, 'Submitted'));
             events.add(event('w' + i));
         }
         insert jobs;
 
-        SpritesJobEvents.process(events, 200);
+        Integer used = SpritesJobEvents.process(events, SpritesJobEvents.MAX_EVENTS);
 
-        Assert.areEqual(3, Limits.getQueueableJobs());
+        Assert.areEqual(SpritesJobEvents.MAX_EVENTS, used);
+        Assert.areEqual(SpritesJobEvents.MAX_EVENTS, Limits.getQueueableJobs());
+        Assert.areEqual('Submitted', byJobId().get('w' + SpritesJobEvents.MAX_EVENTS).Status__c);
+    }
+
+    @IsTest
+    static void failedRunIsRetriedAFewTimes() {
+        // A retry sends the same events again. After the last retry, the sweeper ends the jobs.
+        Assert.isTrue(SpritesJobEvents.shouldRetry(0));
+        Assert.isTrue(SpritesJobEvents.shouldRetry(SpritesJobEvents.MAX_RETRIES - 1));
+        Assert.isFalse(SpritesJobEvents.shouldRetry(SpritesJobEvents.MAX_RETRIES));
     }
 
     @IsTest

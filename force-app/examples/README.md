@@ -21,7 +21,8 @@ Use a sprite when the work is too large for Apex limits: CPU time, heap, or a li
 | `Sprites_Job__c` | Custom object. One record for each job that reports with an event. |
 | `Sprites_Job_Event__e` | Platform Event. The worker publishes it when a job ends. |
 | `SpritesJobEvents` | The logic of the trigger `SpritesJobEventTrigger`. Claims the job and starts the result step. |
-| `SpritesWorkerResultJob` | Queueable. Reads the results of up to 10 jobs, cleans up, and calls the handlers. |
+| `SpritesWorkerResultJob` | Queueable. Reads the result of one job, cleans up, and calls the handler. |
+| `SpritesWorkerResultFinalizer` | Marks the job Failed and calls `onFailure` when a result step stops with an error. |
 | `SpritesWorkerSweeper` | Schedulable. Ends jobs that got no event. |
 | `SpritesJobRecords` | Reads and writes `Sprites_Job__c`. |
 | `SpritesPipelineForecastExample` | Full example. Runs a Monte Carlo forecast of the open opportunities of an account. |
@@ -36,7 +37,7 @@ Use a sprite when the work is too large for Apex limits: CPU time, heap, or a li
 | Sprite | New for each job, or yours | New for each job, or yours | Your worker sprite. Set up one time. | Your worker sprite, with Salesforce settings |
 | What runs | Any command | Any command | Only the tasks that you installed | Only the tasks that you installed |
 | Callouts for each job | About 6 | About 8, plus 2 for each poll | About 9, plus 1 for each poll | About 11 |
-| Apex jobs | 1 | 1 + one for each poll | 1 + one for each poll | 2 (submit, result). Ten jobs share a result step. |
+| Apex jobs | 1 | 1 + one for each poll | 1 + one for each poll | 2 (submit, result) |
 | Delay after the end | None | Up to `pollMinutes` | Up to `pollMinutes` | Seconds |
 | Limit | The 120 s total callout time for each transaction | The depth of the Queueable chain in your org | The depth of the Queueable chain in your org | Platform Event limits of your org |
 
@@ -171,11 +172,13 @@ The event is only a signal. Salesforce always reads the result file from the spr
 
 What happens when something goes wrong:
 
-- The publish fails: the event stays in `outbox/`. The worker tries again after 5 s, 10 s, 20 s, and so on, up to 10 minutes. It keeps events for 7 days. It never logs the secret or the token.
+- The publish fails: the event stays in `outbox/`. The worker tries again after 5 s, 10 s, 20 s, and so on, up to 10 minutes. If Salesforce or the network fails, all events wait, so the worker loop stays fast. It sends at most 20 events in one pass, with a 10 s timeout for each request, and it does not follow redirects. It keeps events for 7 days. It never logs the secret or the token.
 - The result is not there yet (for example, a false event): the job goes back to Submitted.
 - No event comes: `SpritesWorkerSweeper` finds the job 5 minutes after its deadline. If there is no result, it takes the job back from the inbox and calls `onFailure`.
-- A result step stops at a limit: the sweeper starts it again after 60 minutes.
-- A handler fails: its DML is rolled back, and only its job gets the status Failed.
+- A temporary API error: the result step tries again each minute, up to 30 times. Then the sweeper starts a new step after 60 minutes.
+- A handler throws, or a result step stops at a limit: all its DML is rolled back. `SpritesWorkerResultFinalizer` deletes the job files, marks the job Failed, and calls `onFailure`. This is the same as in poll mode: the output is lost, and the handler gets the reason.
+- Two result steps for the same job: each step has a claim key. Only the step with the current key calls the handler.
+- The trigger fails (for example, a record lock): the platform sends the events again, up to 4 times.
 - The worker stops after it wrote the result: the new worker keeps the result and publishes the event.
 
 Set up (one time):
@@ -303,7 +306,9 @@ public with sharing class MyReportHandler implements SpritesOffloadHandler {
 - **File owner.** The file system API creates the job folder `jobs/<id>`. If the service uses another Linux user and is not root, the task cannot write its output there. This case is not tested.
 - **Worker updates.** `SpritesWorker.install` restarts a running worker. Jobs that run at that time fail.
 - **Salesforce credential on the sprite.** With events, the sprite holds a client secret. Give the integration user only the permission set Sprites Worker Publisher. Then a stolen secret can only publish job events, and a false event cannot change a result. Rotate the secret in the app if a sprite is lost.
-- **Event volume.** Each job publishes one event. Check the Platform Event allocations of your org. The trigger takes 200 events in one run, and sets a checkpoint for the rest.
+- **Event volume.** Each job publishes one event and uses one result Queueable. Check the Platform Event and async Apex allocations of your org. The trigger takes 20 events in one run, and sets a checkpoint for the rest.
+- **Handlers in event mode.** The handler runs as the trigger user (step 5 of the setup). It can make callouts before its own DML. It can enqueue one Queueable.
+- **Secret on the worker.** Tasks run as the same Linux user as the worker, so a task can read the settings file. Install only tasks that you trust. The worker refuses a settings file that other users can read, and a link.
 - **Tests.** Apex tests cannot chain Queueables. The tests read the next job from `chainedForTest`. The worker script has Python tests in `tests/worker`.
 
 ## Remove the Examples

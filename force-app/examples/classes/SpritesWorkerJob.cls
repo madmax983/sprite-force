@@ -172,11 +172,11 @@ public with sharing class SpritesWorkerJob implements Queueable, Database.Allows
             SpritesWorkerProtocol.sendJobFile(client, spec, job);
         } catch (SpritesException e) {
             String warning = SpritesWorkerProtocol.withdraw(client, spec);
-            SpritesJobRecords.markFailed(
-                trackingId,
-                warning == null ? e.getMessage() : e.getMessage() + '\n' + warning
-            );
-            SpritesOffloadSteps.finish(spec, null, e.getMessage(), warning);
+            String message = warning == null ? e.getMessage() : e.getMessage() + '\n' + warning;
+            // Call the handler only if this step ended the job. A sweeper can end it first.
+            if (SpritesJobRecords.markFailed(trackingId, message, SpritesJobRecords.WAITING_STATUSES)) {
+                SpritesOffloadSteps.finish(spec, null, e.getMessage(), warning);
+            }
             return;
         }
         SpritesJobRecords.markSubmitted(trackingId, Datetime.newInstance((Long) job.get('deadline') * 1000));

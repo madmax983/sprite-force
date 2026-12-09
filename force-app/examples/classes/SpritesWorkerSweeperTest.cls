@@ -40,7 +40,7 @@ private class SpritesWorkerSweeperTest {
         Assert.areEqual('Submitted', status.get('on-time'));
         Assert.areEqual('Completing', status.get('stuck'));
         Assert.areEqual('Failed', status.get('ended'));
-        Assert.areEqual(1, Limits.getQueueableJobs());
+        Assert.areEqual(3, Limits.getQueueableJobs());
         Datetime claimedAt = [SELECT Claimed_At__c FROM Sprites_Job__c WHERE Job_Id__c = 'stuck'].Claimed_At__c;
         Assert.isTrue(claimedAt > now.addMinutes(-1), 'The sweeper sets a new claim time.');
     }

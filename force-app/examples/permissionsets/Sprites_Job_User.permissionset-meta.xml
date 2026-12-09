@@ -4,6 +4,11 @@
     >For users that start worker jobs with Platform Events, and for the user that runs the event trigger.</description>
     <fieldPermissions>
         <editable>true</editable>
+        <field>Sprites_Job__c.Claim_Key__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
         <field>Sprites_Job__c.Claimed_At__c</field>
         <readable>true</readable>
     </fieldPermissions>

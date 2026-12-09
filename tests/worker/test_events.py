@@ -33,14 +33,25 @@ class FakeSalesforce(http.server.BaseHTTPRequestHandler):
         state["requests"].append({"path": self.path, "body": body, "auth": self.headers.get("Authorization")})
         if self.path == "/services/oauth2/token":
             state["tokens"] += 1
-            self.answer(200, {"access_token": "token-%d" % state["tokens"], "instance_url": state["base"]})
+            token = state.get("token") or "token-%d" % state["tokens"]
+            self.answer(200, {"access_token": token, "instance_url": state["base"]})
             return
         status = state["event_status"].pop(0) if state["event_status"] else 201
-        self.answer(status, {"id": "e1", "success": True} if status == 201 else [{"message": "error"}])
+        if status == "garbage":
+            self.wfile.write(b"GARBAGE\r\n\r\n")
+            return
+        location = state["base"] + "/stolen" if status == 302 else None
+        self.answer(status, {"id": "e1", "success": True} if status == 201 else [{"message": "error"}], location)
 
-    def answer(self, status, payload):
+    def do_GET(self):
+        self.server.state["requests"].append({"path": self.path, "body": "", "auth": self.headers.get("Authorization")})
+        self.answer(200, {})
+
+    def answer(self, status, payload, location=None):
         data = json.dumps(payload).encode("utf-8")
         self.send_response(status)
+        if location:
+            self.send_header("Location", location)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -89,6 +100,11 @@ class EventTest(unittest.TestCase):
 
     def requests(self):
         return self.server.state["requests"]
+
+    def retry_now(self):
+        # The next try waits. The test does not wait: it clears the wait times.
+        self.worker.next_try.clear()
+        self.worker.paused_until = 0
 
     def event_requests(self):
         return [r for r in self.requests() if r["path"] != "/services/oauth2/token"]
@@ -157,10 +173,9 @@ class EventTest(unittest.TestCase):
         self.worker.run(once=True)
 
         self.assertEqual(["job-46.json"], os.listdir(self.root / "outbox"))
-        # The next try waits. The test does not wait: it clears the wait time.
         self.worker.publish_events()
         self.assertEqual(1, len(self.event_requests()))
-        self.worker.next_try.clear()
+        self.retry_now()
         self.worker.publish_events()
 
         self.assertEqual(2, len(self.event_requests()))
@@ -192,7 +207,7 @@ class EventTest(unittest.TestCase):
         self.assertEqual(["job-50.json"], os.listdir(self.root / "outbox"))
         self.assertEqual([], self.requests())
         self.configure()
-        self.worker.next_try.clear()
+        self.retry_now()
         self.worker.publish_events()
         self.assertEqual([], os.listdir(self.root / "outbox"))
 
@@ -252,6 +267,150 @@ class EventTest(unittest.TestCase):
             worker_module.log = lambda message: None
         self.assertTrue(any("job-56" in line for line in lines))
         self.assertFalse(any("secret-1" in line or "token-1" in line for line in lines))
+
+    def test_redirect_is_not_followed(self):
+        # A redirect can send the token to another host.
+        self.configure()
+        self.server.state["event_status"] = [302]
+        self.submit("job-60", notify="event")
+        self.worker.run(once=True)
+
+        self.assertEqual([], [r for r in self.requests() if r["path"] == "/stolen"])
+        self.assertEqual(["job-60.json"], os.listdir(self.root / "outbox"))
+
+    def test_only_http_201_sends_the_event(self):
+        self.configure()
+        self.server.state["event_status"] = [200]
+        self.submit("job-61", notify="event")
+        self.worker.run(once=True)
+
+        self.assertEqual(["job-61.json"], os.listdir(self.root / "outbox"))
+
+    def test_bad_http_answer_keeps_the_event(self):
+        self.configure()
+        self.server.state["event_status"] = ["garbage"]
+        self.submit("job-62", notify="event")
+        self.worker.run(once=True)
+
+        self.assertEqual(["job-62.json"], os.listdir(self.root / "outbox"))
+        self.assertGreater(self.worker.paused_until, time.time())
+
+    def test_server_error_pauses_all_events(self):
+        # Salesforce does not work now. Do not try each event: the main loop must not wait on the network.
+        self.configure()
+        for job_id in ("job-63", "job-64", "job-65"):
+            self.worker.queue_event(job_id, "succeeded")
+        self.server.state["event_status"] = [503]
+
+        self.worker.publish_events()
+
+        self.assertEqual(1, len(self.event_requests()))
+        self.assertEqual(3, len(os.listdir(self.root / "outbox")))
+        self.worker.publish_events()
+        self.assertEqual(1, len(self.event_requests()))
+
+    def test_event_error_delays_only_that_event(self):
+        self.configure()
+        self.worker.queue_event("job-66", "succeeded")
+        self.worker.queue_event("job-67", "succeeded")
+        self.server.state["event_status"] = [400]
+
+        self.worker.publish_events()
+
+        self.assertEqual(["job-66.json"], os.listdir(self.root / "outbox"))
+        self.assertEqual(2, len(self.event_requests()))
+
+    def test_one_pass_sends_a_limited_number_of_events(self):
+        self.configure()
+        for number in range(worker_module.MAX_EVENTS_PER_PASS + 3):
+            self.worker.queue_event("job-%d" % (100 + number), "succeeded")
+
+        self.worker.publish_events()
+
+        self.assertEqual(worker_module.MAX_EVENTS_PER_PASS, len(self.event_requests()))
+        self.assertEqual(3, len(os.listdir(self.root / "outbox")))
+
+    def test_event_body_comes_from_the_file_name_and_known_status(self):
+        self.configure()
+        (self.root / "outbox" / "job-68.json").write_text(
+            json.dumps({"Job_Id__c": "other", "Status__c": "anything", "Owner__c": "x"})
+        )
+
+        self.worker.publish_events()
+
+        self.assertEqual({"Job_Id__c": "job-68", "Status__c": "failed"}, json.loads(self.event_requests()[0]["body"]))
+
+    def test_new_event_for_a_job_id_has_no_old_wait(self):
+        self.worker.next_try["job-69"] = time.time() + 600
+        self.worker.publish_failures["job-69"] = 7
+        self.worker.queue_event("job-69", "succeeded")
+
+        self.assertNotIn("job-69", self.worker.next_try)
+        self.assertNotIn("job-69", self.worker.publish_failures)
+
+    def test_settings_error_does_not_delay_each_event(self):
+        self.worker.queue_event("job-70", "succeeded")
+        self.worker.publish_events()
+
+        self.assertEqual({}, self.worker.next_try)
+        self.assertGreater(self.worker.paused_until, time.time())
+        self.assertLessEqual(self.worker.paused_until, time.time() + worker_module.SETTINGS_RETRY_SECONDS)
+
+    def test_settings_that_others_can_read_are_refused(self):
+        # The file system API can use another Linux user. Then the worker cannot change the mode.
+        self.configure()
+        os.chmod(self.root / "config" / "salesforce.json", 0o644)
+        self.worker.queue_event("job-71", "succeeded")
+        original = worker_module.os.fchmod
+
+        def refuse(*_args):
+            raise PermissionError("not the owner")
+
+        worker_module.os.fchmod = refuse
+        try:
+            self.worker.publish_events()
+        finally:
+            worker_module.os.fchmod = original
+
+        self.assertEqual([], self.requests())
+
+    def test_settings_symlink_is_refused(self):
+        (self.root / "config").mkdir()
+        target = self.root / "elsewhere.json"
+        target.write_text(json.dumps({"loginUrl": self.base, "clientId": "c", "clientSecret": "s"}))
+        os.chmod(target, 0o600)
+        os.symlink(target, self.root / "config" / "salesforce.json")
+        self.worker.queue_event("job-72", "succeeded")
+
+        self.worker.publish_events()
+
+        self.assertEqual([], self.requests())
+
+    def test_config_folder_is_private(self):
+        self.configure()
+        os.chmod(self.root / "config", 0o777)
+        self.worker.prepare()
+
+        self.assertEqual(0o700, os.stat(self.root / "config").st_mode & 0o777)
+
+    def test_url_with_user_info_or_bad_port_is_refused(self):
+        for url in ("https://:pw@login.example.com", "https://user@login.example.com", "https://login.example.com:99999"):
+            with self.assertRaises(worker_module.ConfigError, msg=url):
+                worker_module.check_url(url, "loginUrl")
+        self.assertEqual("https://login.example.com:8443", worker_module.check_url("https://login.example.com:8443/", "x"))
+
+    def test_token_with_control_characters_is_refused_and_not_logged(self):
+        self.configure()
+        self.server.state["token"] = "secret-token\r\nX-Evil: 1"
+        lines = []
+        worker_module.log = lines.append
+        try:
+            self.worker.queue_event("job-73", "succeeded")
+            self.worker.publish_events()
+        finally:
+            worker_module.log = lambda message: None
+        self.assertEqual([], self.event_requests())
+        self.assertFalse(any("secret-token" in line for line in lines), lines)
 
     def test_prune_removes_old_events(self):
         old = self.root / "outbox" / "job-54.json"

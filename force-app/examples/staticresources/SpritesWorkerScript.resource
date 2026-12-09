@@ -31,6 +31,7 @@ config/salesforce.json: {"loginUrl": "https://example.my.salesforce.com", "clien
 """
 
 import datetime
+import http.client
 import json
 import os
 import re
@@ -58,7 +59,13 @@ PRUNE_EVERY_SECONDS = 3600
 INTERPRETERS = {".py": [sys.executable or "python3"], ".sh": ["sh"]}
 NOTIFY_EVENT = "event"
 MAX_PUBLISH_WAIT_SECONDS = 600
-REQUEST_TIMEOUT_SECONDS = 30
+# Publishing runs in the main loop. Short timeouts and a limit for each pass keep the loop fast, so task timeouts
+# stay on time.
+REQUEST_TIMEOUT_SECONDS = 10
+MAX_EVENTS_PER_PASS = 20
+SETTINGS_RETRY_SECONDS = 60
+RESULT_STATUSES = ("succeeded", "failed", "timed_out", "rejected")
+TOKEN_TEXT = re.compile(r"[\x21-\x7e]{1,4096}")
 DEFAULT_API_VERSION = "62.0"
 DEFAULT_EVENT_NAME = "Sprites_Job_Event__e"
 API_VERSION = re.compile(r"[0-9]{2,3}\.0")
@@ -83,7 +90,18 @@ class ConfigError(Exception):
 
 
 class PublishError(Exception):
-    """Salesforce did not accept the Platform Event."""
+    """Salesforce did not accept the Platform Event. `all_events` is True if other events fail in the same way."""
+
+    def __init__(self, message, all_events=True):
+        super().__init__(message)
+        self.all_events = all_events
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuses redirects. A redirect can send the token to another host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "Redirects are not allowed.", headers, fp)
 
 
 def check_url(url, name):
@@ -91,10 +109,14 @@ def check_url(url, name):
     if not isinstance(url, str):
         raise ConfigError(name + " must be a URL.")
     parts = urllib.parse.urlsplit(url)
+    try:
+        parts.port  # noqa: B018 - raises ValueError for a port out of range.
+    except ValueError:
+        raise ConfigError(name + " has a port that is not valid.")
     secure = parts.scheme == "https" and parts.hostname
     local = parts.scheme == "http" and parts.hostname in LOCAL_HOSTS
-    if not (secure or local) or parts.query or parts.fragment or parts.username:
-        raise ConfigError(name + " must be an https URL with no query.")
+    if not (secure or local) or parts.query or parts.fragment or "@" in parts.netloc:
+        raise ConfigError(name + " must be an https URL with no user, no query, and no fragment.")
     return url.rstrip("/")
 
 
@@ -104,30 +126,48 @@ class SalesforcePublisher:
     def __init__(self, config_path, opener=None):
         self.config_path = config_path
         self.opener = opener or urllib.request.build_opener()
+        # The redirect handler runs before the default handler of the opener.
+        no_redirect = NoRedirect()
+        no_redirect.handler_order = 100
+        self.opener.add_handler(no_redirect)
         self.settings = None
         self.token = None
         self.instance = None
 
     def protect(self):
-        """Sets the mode of the settings file to 600: the file holds a secret. Only the owner can read it."""
+        """Makes the config folder 700 and the settings file 600, if they exist. Errors stay for read_settings."""
+        for path, mode in ((os.path.dirname(self.config_path), 0o700), (self.config_path, 0o600)):
+            try:
+                if not os.path.islink(path) and os.stat(path).st_mode & 0o777 != mode:
+                    os.chmod(path, mode)
+            except OSError:
+                pass
+
+    def read_settings(self):
+        """Reads the settings file. Refuses a link, and a file that other users can read."""
         try:
-            if os.stat(self.config_path).st_mode & 0o077:
-                os.chmod(self.config_path, 0o600)
+            # O_NOFOLLOW: a link can point to a file that the admin did not write.
+            descriptor = os.open(self.config_path, os.O_RDONLY | os.O_NOFOLLOW)
         except FileNotFoundError:
-            pass  # load() reports the missing file.
+            raise ConfigError("There is no settings file " + self.config_path + ".")
         except OSError as error:
-            log("Cannot set the mode of the settings file: " + str(error))
+            raise ConfigError("Cannot open the settings file: " + type(error).__name__)
+        with os.fdopen(descriptor, encoding="utf-8") as handle:
+            if os.fstat(descriptor).st_mode & 0o077:
+                try:
+                    os.fchmod(descriptor, 0o600)
+                except OSError:
+                    pass
+            if os.fstat(descriptor).st_mode & 0o077:
+                raise ConfigError("Other users can read the settings file. Write it with the mode 0600.")
+            try:
+                return json.load(handle)
+            except ValueError as error:
+                raise ConfigError("The settings file is not valid JSON: " + type(error).__name__)
 
     def load(self):
         # The admin can write the file after the worker started.
-        self.protect()
-        try:
-            with open(self.config_path, encoding="utf-8") as handle:
-                raw = json.load(handle)
-        except FileNotFoundError:
-            raise ConfigError("There is no settings file " + self.config_path + ".")
-        except (OSError, ValueError) as error:
-            raise ConfigError("The settings file is not valid JSON: " + type(error).__name__)
+        raw = self.read_settings()
         if not isinstance(raw, dict):
             raise ConfigError("The settings file must hold a JSON object.")
         for key in ("clientId", "clientSecret"):
@@ -157,8 +197,10 @@ class SalesforcePublisher:
             # The token expired or was revoked. Get a new token and try one more time.
             self.refresh()
             status = self.post_event(event)
-        if status not in (200, 201):
-            raise PublishError("Salesforce did not accept the event: HTTP " + str(status))
+        if status != 201:
+            # A 4xx answer is about this event. Other answers are about Salesforce or the network.
+            event_only = 400 <= status < 500 and status not in (401, 429)
+            raise PublishError("Salesforce did not accept the event: HTTP " + str(status), not event_only)
 
     def refresh(self):
         self.token = None
@@ -178,6 +220,8 @@ class SalesforcePublisher:
         status, payload = self.send(request)
         if status != 200 or not isinstance(payload, dict) or not isinstance(payload.get("access_token"), str):
             raise PublishError("The token request failed: HTTP " + str(status))
+        if not TOKEN_TEXT.fullmatch(payload["access_token"]):
+            raise PublishError("The token answer has a token that is not valid.")
         try:
             instance = check_url(payload.get("instance_url"), "instance_url")
         except ConfigError as error:
@@ -212,7 +256,7 @@ class SalesforcePublisher:
             # Do not log the answer. It can repeat parts of the request.
             error.close()
             return error.code, None
-        except (urllib.error.URLError, OSError) as error:
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
             raise PublishError("Salesforce cannot be reached: " + type(error).__name__)
         try:
             return status, json.loads(body.decode("utf-8")) if body else None
@@ -232,6 +276,9 @@ class Worker:
         # Job ID -> the earliest time for the next publish try, and the number of failed tries.
         self.next_try = {}
         self.publish_failures = {}
+        # A problem for all events (settings, network, Salesforce) pauses all events until this time.
+        self.paused_until = 0
+        self.pause_failures = 0
 
     def path(self, *parts):
         return os.path.join(self.root, *parts)
@@ -245,8 +292,7 @@ class Worker:
             except OSError as error:
                 log("Cannot set the mode of " + name + ": " + str(error))
         os.makedirs(self.path("outbox"), exist_ok=True)
-        if os.path.exists(self.publisher.config_path):
-            self.publisher.protect()
+        self.publisher.protect()
         # A job in running/ did not end before the worker stopped. Stop its task if it still runs. Do not run the
         # job again: it can have side effects.
         for name in sorted(os.listdir(self.path("running"))):
@@ -271,7 +317,7 @@ class Worker:
                 status = json.load(handle).get("status")
         except (OSError, ValueError, AttributeError):
             return "failed"
-        return status if isinstance(status, str) else "failed"
+        return status if status in RESULT_STATUSES else "failed"
 
     def stop_orphan(self, pid_path):
         try:
@@ -463,6 +509,9 @@ class Worker:
         return isinstance(job, dict) and job.get("notify") == NOTIFY_EVENT
 
     def queue_event(self, job_id, status):
+        # A new job with an old job ID does not wait for the old backoff.
+        self.next_try.pop(job_id, None)
+        self.publish_failures.pop(job_id, None)
         tmp = self.path("outbox", "." + job_id + ".json.tmp")
         try:
             with open(tmp, "w", encoding="utf-8") as handle:
@@ -473,34 +522,61 @@ class Worker:
             log("Cannot queue the event of " + job_id + ": " + str(error))
 
     def publish_events(self):
+        if time.time() < self.paused_until:
+            return
         names = sorted(n for n in os.listdir(self.path("outbox")) if n.endswith(".json") and JOB_ID.fullmatch(n[:-5]))
+        sent = 0
         for name in names:
             job_id = name[:-5]
+            if sent >= MAX_EVENTS_PER_PASS:
+                return
             if time.time() < self.next_try.get(job_id, 0):
                 continue
+            sent += 1
             try:
-                with open(self.path("outbox", name), encoding="utf-8") as handle:
-                    event = json.load(handle)
-                self.publisher.publish(event)
+                self.publisher.publish(self.read_event(name))
             except ConfigError as error:
-                # All events need the settings. Wait, and do not log the same problem for each event.
                 log("Events wait in the outbox: " + str(error))
-                for other in names:
-                    self.delay(other[:-5])
+                self.paused_until = time.time() + SETTINGS_RETRY_SECONDS
                 return
-            except (PublishError, OSError, ValueError) as error:
+            except PublishError as error:
                 log("The event of " + job_id + " is not sent: " + str(error))
+                if error.all_events:
+                    self.pause()
+                    return
                 self.delay(job_id)
                 continue
-            os.remove(self.path("outbox", name))
+            except Exception as error:  # noqa: BLE001 - one bad event must not block the others.
+                # Log only the type: the text can hold request data.
+                log("The event of " + job_id + " is not sent: " + type(error).__name__)
+                self.delay(job_id)
+                continue
+            self.pause_failures = 0
+            try:
+                os.remove(self.path("outbox", name))
+            except FileNotFoundError:
+                pass
             self.next_try.pop(job_id, None)
             self.publish_failures.pop(job_id, None)
             log("Sent the event of " + job_id)
+
+    def read_event(self, name):
+        """Makes the event from the file name and a known status. Other content of the file is not sent."""
+        try:
+            with open(self.path("outbox", name), encoding="utf-8") as handle:
+                status = json.load(handle).get("Status__c")
+        except (OSError, ValueError, AttributeError):
+            status = None
+        return {"Job_Id__c": name[:-5], "Status__c": status if status in RESULT_STATUSES else "failed"}
 
     def delay(self, job_id):
         failures = self.publish_failures.get(job_id, 0)
         self.publish_failures[job_id] = failures + 1
         self.next_try[job_id] = time.time() + min(MAX_PUBLISH_WAIT_SECONDS, 5 * 2**failures)
+
+    def pause(self):
+        self.paused_until = time.time() + min(MAX_PUBLISH_WAIT_SECONDS, 5 * 2**self.pause_failures)
+        self.pause_failures += 1
 
     def stderr_tail(self, job_id):
         try:

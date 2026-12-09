@@ -1,74 +1,90 @@
 /**
- * @description Reads the results of event mode worker jobs (status Completing) and calls their handlers. One step
- * takes at most 10 jobs. It chains a step for the other jobs.
+ * @description Reads the result of one event mode worker job (status Completing) and calls its handler.
  *
- * For each job:
  * - Result succeeded: read the output, delete the job files, call `onComplete`. Status Succeeded.
  * - Other result: delete the job files, call `onFailure`. Status Failed.
  * - No result before the deadline: status Submitted. The next event or the sweeper starts a new step.
  * - No result after the deadline: take the job back from the inbox, call `onFailure`. Status Failed.
- * - Temporary error before the deadline: try again in a chained step after 1 minute.
+ * - Temporary error before the deadline: try again after 1 minute, up to 30 times. Then the sweeper takes the job
+ *   again.
  *
- * All callouts come first. Then the job calls the handlers. Each handler runs in a savepoint: if it fails, its DML
- * is rolled back and only its job gets the status Failed.
+ * Each step owns its job with a random claim key. A step stops if the key in the record changed (the sweeper gave
+ * the job to a new step). After the callouts, the step locks the record and checks the key again. Then two steps
+ * cannot both call the handler.
+ *
+ * The step makes all its callouts first. Then it calls the handler, then it saves the status. So the handler can
+ * make callouts before its own DML. If the handler throws, all DML is rolled back, and SpritesWorkerResultFinalizer
+ * marks the job Failed and calls `onFailure`, as in poll mode.
  *
  * Sharing: without sharing, as SpritesJobRecords. It runs as the user of the event trigger or of the sweeper.
  */
 public without sharing class SpritesWorkerResultJob implements Queueable, Database.AllowsCallouts {
-    /** @description Maximum jobs in one step. Each job needs up to 5 callouts. */
-    public static final Integer JOBS_PER_STEP = 10;
+    /** @description Maximum steps that `startFor` enqueues in one transaction. */
+    public static final Integer MAX_STEPS = 20;
+    /** @description Maximum retries after temporary errors. */
+    public static final Integer MAX_RETRIES = 30;
     private static final Integer RETRY_DELAY_MINUTES = 1;
-    // Steps that startFor enqueues at most. A trigger or a schedulable can enqueue 50 Queueables.
-    private static final Integer MAX_PARALLEL_STEPS = 20;
 
     /** @description Steps that the chain would enqueue. Tests set it, because tests cannot chain jobs. */
     @TestVisible
     private static List<SpritesWorkerResultJob> chainedForTest;
 
     @TestVisible
-    private final List<Id> recordIds;
+    private final Id recordId;
+    private final String claimKey;
     @TestVisible
-    private Integer delayMinutes = 0;
+    private final Integer retries;
 
     /**
      * @description Makes a step.
-     * @param recordIds The `Sprites_Job__c` records. The step uses only records in the status Completing.
+     * @param recordId The `Sprites_Job__c` record.
+     * @param claimKey The claim key in the record.
      */
-    public SpritesWorkerResultJob(List<Id> recordIds) {
-        this.recordIds = recordIds;
+    public SpritesWorkerResultJob(Id recordId, String claimKey) {
+        this(recordId, claimKey, 0);
+    }
+
+    @TestVisible
+    private SpritesWorkerResultJob(Id recordId, String claimKey, Integer retries) {
+        this.recordId = recordId;
+        this.claimKey = claimKey;
+        this.retries = retries;
     }
 
     /**
-     * @description Sets the jobs to Completing and enqueues one step for each 10 jobs, at most 20 steps. The last
-     * step gets the jobs that remain, and chains. Call it with records that you locked with FOR UPDATE.
+     * @description Claims at most `MAX_STEPS` jobs: sets Completing, a claim time and a new claim key. Then
+     * enqueues one step for each job. The other jobs do not change. Call it with records that you locked with FOR
+     * UPDATE.
      * @param records The records.
+     * @return The number of claimed jobs.
      */
-    public static void startFor(List<Sprites_Job__c> records) {
+    public static Integer startFor(List<Sprites_Job__c> records) {
         Datetime now = Datetime.now();
-        List<List<Id>> steps = new List<List<Id>>{ new List<Id>() };
+        List<Sprites_Job__c> claimed = new List<Sprites_Job__c>();
         for (Sprites_Job__c record : records) {
+            if (claimed.size() == MAX_STEPS) {
+                break;
+            }
             record.Status__c = SpritesJobRecords.COMPLETING;
             record.Claimed_At__c = now;
-            List<Id> last = steps[steps.size() - 1];
-            if (last.size() == JOBS_PER_STEP && steps.size() < MAX_PARALLEL_STEPS) {
-                last = new List<Id>();
-                steps.add(last);
-            }
-            last.add(record.Id);
+            record.Claim_Key__c = EncodingUtil.convertToHex(Crypto.generateAesKey(128));
+            claimed.add(record);
         }
-        SpritesJobRecords.save(records);
-        for (List<Id> step : steps) {
-            if (!step.isEmpty()) {
-                System.enqueueJob(new SpritesWorkerResultJob(step)); // NOPMD - at most MAX_PARALLEL_STEPS (20) of 50.
-            }
+        SpritesJobRecords.save(claimed);
+        for (Sprites_Job__c record : claimed) {
+            System.enqueueJob(new SpritesWorkerResultJob(record.Id, record.Claim_Key__c)); // NOPMD - at most 20 of 50.
         }
+        return claimed.size();
     }
 
     /**
-     * @description Runs one step. Enqueues the next step if jobs remain.
-     * @param context The Queueable context. Can be null.
+     * @description Runs the step. Enqueues a retry after a temporary error.
+     * @param context The Queueable context. Null in a direct call. Then the step attaches no finalizer.
      */
     public void execute(QueueableContext context) {
+        if (context != null) {
+            System.attachFinalizer(new SpritesWorkerResultFinalizer(recordId, claimKey));
+        }
         SpritesWorkerResultJob next = runStep();
         if (next == null) {
             return;
@@ -77,54 +93,35 @@ public without sharing class SpritesWorkerResultJob implements Queueable, Databa
             chainedForTest.add(next);
             return;
         }
-        if (next.delayMinutes > 0) {
-            AsyncOptions options = new AsyncOptions();
-            options.MinimumQueueableDelayInMinutes = next.delayMinutes;
-            System.enqueueJob(next, options);
-        } else {
-            System.enqueueJob(next);
-        }
+        AsyncOptions options = new AsyncOptions();
+        options.MinimumQueueableDelayInMinutes = RETRY_DELAY_MINUTES;
+        System.enqueueJob(next, options);
     }
 
     @TestVisible
     private SpritesWorkerResultJob runStep() {
-        List<Id> batch = new List<Id>();
-        List<Id> rest = new List<Id>();
-        for (Id recordId : recordIds) {
-            if (batch.size() < JOBS_PER_STEP) {
-                batch.add(recordId);
-            } else {
-                rest.add(recordId);
-            }
-        }
-        SpritesClient client = new SpritesClient();
-        List<Outcome> outcomes = new List<Outcome>();
-        List<Id> retry = new List<Id>();
-        for (Sprites_Job__c record : SpritesJobRecords.completing(batch)) {
-            Outcome outcome = gather(client, record);
-            if (outcome.retry) {
-                retry.add(record.Id);
-            } else {
-                outcomes.add(outcome);
-            }
-        }
-        // No callouts after this line. The handlers and the record updates do DML.
-        List<Sprites_Job__c> changed = new List<Sprites_Job__c>();
-        for (Outcome outcome : outcomes) {
-            changed.add(outcome.complete());
-        }
-        SpritesJobRecords.save(changed);
-        rest.addAll(retry);
-        if (rest.isEmpty()) {
+        Sprites_Job__c record = SpritesJobRecords.findClaim(recordId, claimKey);
+        if (record == null) {
             return null;
         }
-        SpritesWorkerResultJob next = new SpritesWorkerResultJob(rest);
-        // Only jobs to try again: wait, so a short outage can end.
-        next.delayMinutes = rest.size() == retry.size() ? RETRY_DELAY_MINUTES : 0;
-        return next;
+        Outcome outcome = gather(new SpritesClient(), record);
+        // No callouts after this line, except in the handler.
+        if (SpritesJobRecords.lockClaim(recordId, claimKey) == null) {
+            return null;
+        }
+        if (outcome.retry) {
+            if (retries >= MAX_RETRIES) {
+                return null;
+            }
+            record.Claimed_At__c = Datetime.now();
+            SpritesJobRecords.save(new List<Sprites_Job__c>{ record });
+            return new SpritesWorkerResultJob(recordId, claimKey, retries + 1);
+        }
+        outcome.complete();
+        return null;
     }
 
-    // Makes all callouts of one job.
+    // Makes all callouts of the job.
     private static Outcome gather(SpritesClient client, Sprites_Job__c record) {
         Outcome outcome = new Outcome(record);
         try {
@@ -162,7 +159,13 @@ public without sharing class SpritesWorkerResultJob implements Queueable, Databa
         return outcome;
     }
 
-    private static SpritesOffloadSpec parseSpec(String text) {
+    /**
+     * @description Reads the spec of a job record.
+     * @param text The JSON of `Spec__c`.
+     * @return The spec.
+     * @throws SpritesException If the text is not a spec.
+     */
+    public static SpritesOffloadSpec parseSpec(String text) {
         Object parsed;
         try {
             parsed = String.isBlank(text) ? null : JSON.deserializeUntyped(text);
@@ -180,7 +183,7 @@ public without sharing class SpritesWorkerResultJob implements Queueable, Databa
         return text == null ? null : text.abbreviate(SpritesJobRecords.MAX_MESSAGE);
     }
 
-    // What the callouts found for one job. `complete` does the DML part.
+    // What the callouts found. `complete` calls the handler and saves the status.
     private inherited sharing class Outcome {
         private final Sprites_Job__c record;
         private SpritesOffloadSpec spec;
@@ -194,30 +197,20 @@ public without sharing class SpritesWorkerResultJob implements Queueable, Databa
             this.record = record;
         }
 
-        Sprites_Job__c complete() {
+        void complete() {
+            record.Claim_Key__c = null;
             if (waits) {
                 record.Status__c = SpritesJobRecords.SUBMITTED;
                 record.Claimed_At__c = null;
-                return record;
+            } else {
+                record.Status__c = failure == null ? SpritesJobRecords.SUCCEEDED : SpritesJobRecords.FAILED;
+                record.Message__c = joinText(failure, warning);
+                if (spec != null) {
+                    // The handler can make callouts: no DML came before it.
+                    SpritesOffloadSteps.finish(spec, output, failure, warning);
+                }
             }
-            record.Status__c = failure == null ? SpritesJobRecords.SUCCEEDED : SpritesJobRecords.FAILED;
-            record.Message__c = joinText(failure, warning);
-            if (spec == null) {
-                return record;
-            }
-            Savepoint beforeHandler = Database.setSavepoint();
-            try {
-                SpritesOffloadSteps.finish(spec, output, failure, warning);
-            } catch (Exception e) {
-                // Any handler error. Keep the other jobs of this step.
-                Database.rollback(beforeHandler);
-                record.Status__c = SpritesJobRecords.FAILED;
-                record.Message__c = joinText(
-                    'The handler failed: ' + e.getTypeName() + ': ' + e.getMessage(),
-                    record.Message__c
-                );
-            }
-            return record;
+            SpritesJobRecords.save(new List<Sprites_Job__c>{ record });
         }
     }
 }

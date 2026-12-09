@@ -22,7 +22,9 @@ public without sharing class SpritesJobRecords {
     public static final String FAILED = 'Failed';
     /** @description Maximum length of `Message__c`. */
     public static final Integer MAX_MESSAGE = 32768;
-    private static final Set<String> WAITING = new Set<String>{ QUEUED, SUBMITTED };
+    /** @description Statuses of a job that waits for the worker. */
+    public static final Set<String> WAITING_STATUSES = new Set<String>{ QUEUED, SUBMITTED };
+    private static final Set<String> WAITING = WAITING_STATUSES;
     private static final Set<String> ENDED = new Set<String>{ SUCCEEDED, FAILED };
 
     /**
@@ -57,10 +59,18 @@ public without sharing class SpritesJobRecords {
             Claimed_At__c = null,
             Message__c = null
         );
-        if (record.Id == null) {
-            Database.insert(record, AccessLevel.USER_MODE);
-        } else {
-            Database.update(record, AccessLevel.USER_MODE);
+        try {
+            if (record.Id == null) {
+                Database.insert(record, AccessLevel.USER_MODE);
+            } else {
+                Database.update(record, AccessLevel.USER_MODE);
+            }
+        } catch (DmlException e) {
+            // Two starts with the same job ID at the same time: the unique Job_Id__c refuses the second one.
+            if (e.getDmlType(0) == StatusCode.DUPLICATE_VALUE) {
+                throw new SpritesException('Sprites: the job ' + jobId + ' has not ended. Use a new job ID.', e);
+            }
+            throw e;
         }
         return record.Id;
     }
@@ -81,6 +91,21 @@ public without sharing class SpritesJobRecords {
     }
 
     /**
+     * @description Tells if the job waits for the worker (Queued or Submitted).
+     * @param recordId The record ID.
+     * @return True if the status is Queued or Submitted.
+     */
+    public static Boolean isWaiting(Id recordId) {
+        List<Sprites_Job__c> records = [
+            SELECT Status__c
+            FROM Sprites_Job__c
+            WHERE Id = :recordId
+            WITH SYSTEM_MODE
+        ];
+        return !records.isEmpty() && WAITING.contains(records[0].Status__c);
+    }
+
+    /**
      * @description Sets the status Submitted and the deadline of the job file. Does nothing if the status is no
      * longer Queued: a fast event can come first.
      * @param recordId The record ID.
@@ -97,18 +122,57 @@ public without sharing class SpritesJobRecords {
     }
 
     /**
-     * @description Sets the status Failed and the reason. Does nothing if the job has ended.
+     * @description Sets the status Failed and the reason, but only if the job has one of the given statuses.
      * @param recordId The record ID.
      * @param message The reason.
+     * @param fromStatuses The statuses that can change to Failed.
+     * @return True if the status changed. Then the caller calls `onFailure`.
      */
-    public static void markFailed(Id recordId, String message) {
+    public static Boolean markFailed(Id recordId, String message, Set<String> fromStatuses) {
         for (Sprites_Job__c record : lockById(recordId)) {
-            if (!ENDED.contains(record.Status__c)) {
+            if (fromStatuses.contains(record.Status__c)) {
                 record.Status__c = FAILED;
                 record.Message__c = message == null ? null : message.abbreviate(MAX_MESSAGE);
+                record.Claim_Key__c = null;
                 save(new List<Sprites_Job__c>{ record });
+                return true;
             }
         }
+        return false;
+    }
+
+    /**
+     * @description Reads a job in the status Completing that the given result step owns.
+     * @param recordId The record ID.
+     * @param claimKey The key of the result step.
+     * @return The record, or null if another step owns the job or the job is not Completing.
+     */
+    public static Sprites_Job__c findClaim(Id recordId, String claimKey) {
+        List<Sprites_Job__c> records = [
+            SELECT Id, Job_Id__c, Spec__c, Status__c, Deadline__c, Claim_Key__c
+            FROM Sprites_Job__c
+            WHERE Id = :recordId AND Status__c = :COMPLETING AND Claim_Key__c = :claimKey
+            WITH SYSTEM_MODE
+        ];
+        return records.isEmpty() ? null : records[0];
+    }
+
+    /**
+     * @description Locks a job like `findClaim`. Call it after the callouts and before the handler. Then two steps
+     * cannot both call the handler.
+     * @param recordId The record ID.
+     * @param claimKey The key of the result step.
+     * @return The record, or null if another step owns the job or the job is not Completing.
+     */
+    public static Sprites_Job__c lockClaim(Id recordId, String claimKey) {
+        List<Sprites_Job__c> records = [
+            SELECT Id, Job_Id__c, Spec__c, Status__c, Deadline__c, Claim_Key__c
+            FROM Sprites_Job__c
+            WHERE Id = :recordId AND Status__c = :COMPLETING AND Claim_Key__c = :claimKey
+            WITH SYSTEM_MODE
+            FOR UPDATE
+        ];
+        return records.isEmpty() ? null : records[0];
     }
 
     /**
@@ -146,20 +210,6 @@ public without sharing class SpritesJobRecords {
             WITH SYSTEM_MODE
             LIMIT :maxJobs
             FOR UPDATE
-        ];
-    }
-
-    /**
-     * @description Reads the jobs that a result step must process (status Completing).
-     * @param recordIds The record IDs.
-     * @return The records with the spec and the deadline.
-     */
-    public static List<Sprites_Job__c> completing(List<Id> recordIds) {
-        return [
-            SELECT Id, Job_Id__c, Spec__c, Status__c, Deadline__c
-            FROM Sprites_Job__c
-            WHERE Id IN :recordIds AND Status__c = :COMPLETING
-            WITH SYSTEM_MODE
         ];
     }
 

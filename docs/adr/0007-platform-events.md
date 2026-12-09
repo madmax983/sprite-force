@@ -25,12 +25,18 @@ Reverse brainstorming (how can this fail?): a lost event, a false event, an even
 - The admin writes the settings file `config/salesforce.json` with the Sprites API, not through Apex. Anonymous Apex code goes to the debug log. The worker sets the file mode to `600`. It never logs the secret or the token.
 - The event is only a signal. Salesforce reads `done/<id>.json` from the sprite as the source of truth. A false event cannot end a job with a false result. An event for an unknown or ended job does nothing.
 - A job asks for an event with `"notify": "event"` in the job file. Jobs without it work as before.
-- The worker writes the result, then `outbox/<id>.json`, then publishes. A failed publish stays in the outbox. The worker tries again with a backoff of 5 s to 10 minutes. After a restart, it keeps a result that the job wrote, and publishes it.
+- The worker writes the result, then `outbox/<id>.json`, then publishes. A failed publish stays in the outbox. The worker tries again with a backoff of 5 s to 10 minutes. After a restart, it keeps a result that the job wrote, and publishes it. Delivery is at least once.
+- Publishing runs in the main loop of the worker, so it must stay short: a 10 s timeout for each request, at most 20 events in one pass, and one shared pause when the settings, the network, or Salesforce fail. A 4xx answer delays only its event.
+- The worker does not follow redirects (a redirect can send the token to another host). It accepts only HTTP 201 for an event. It builds the event from the file name and a known status, not from the file content.
+- The worker refuses a settings file that is a link or that other users can read. It sets the config folder to 700. Tasks run as the worker user, so a task can read the secret: install only trusted tasks.
 - `Sprites_Job__c` holds the state: Queued, Submitted, Completing, Succeeded, Failed. `startWithEvents` inserts it in user mode before the enqueue, so an event always finds it. The later steps run in system mode, because the trigger runs as the Automated Process user.
 - The submit step saves Submitted only if the status is still Queued. A fast event can come first.
-- The trigger locks the waiting jobs (`FOR UPDATE`), sets Completing, and enqueues `SpritesWorkerResultJob` for each 10 jobs, at most 20 steps. It takes 200 events in one run, and sets a resume checkpoint for the rest.
-- `SpritesWorkerResultJob` makes all callouts first. Then it calls each handler in a savepoint. A failed handler fails only its job.
-- `SpritesWorkerSweeper` runs each hour. It claims waiting jobs 5 minutes after their deadline, and jobs that stay in Completing for 60 minutes. With no result after the deadline, the result step takes the job back from the inbox and calls `onFailure`.
+- The trigger locks the waiting jobs (`FOR UPDATE`), sets Completing with a new random claim key, and enqueues one `SpritesWorkerResultJob` for each job. It takes 20 events in one run, and sets a resume checkpoint for the rest. If it fails, it throws `EventBus.RetryableException`, up to 4 times.
+- One job for each result step. Ten handlers in one step would share the heap, the limits, and the one Queueable that a Queueable can enqueue.
+- `SpritesWorkerResultJob` makes all callouts first. Then it locks the record and checks the claim key, calls the handler, and saves the status. No DML comes before the handler, so the handler can make callouts. If the handler throws, `SpritesWorkerResultFinalizer` marks the job Failed and calls `onFailure`, as in poll mode.
+- A temporary error retries each minute, up to 30 times, and renews the claim time.
+- `SpritesWorkerSweeper` runs each hour. It claims waiting jobs 5 minutes after their deadline, and jobs that stay in Completing for 60 minutes, at most 20 in one run. A new claim key stops an old step. With no result after the deadline, the result step takes the job back from the inbox and calls `onFailure`.
+- The submit finalizer takes the job file back from the inbox and fails the job only while the job waits for the worker.
 - In event mode, `pollMinutes × maxPolls` is the time limit of the job. The poll settings keep their meaning for the deadline.
 - The shared protocol steps move to `SpritesWorkerProtocol`. Poll mode and event mode use the same job and result files.
 
