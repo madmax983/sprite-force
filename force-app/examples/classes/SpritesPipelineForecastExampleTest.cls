@@ -99,4 +99,15 @@ private class SpritesPipelineForecastExampleTest {
             }
         }
     }
+
+    @IsTest
+    static void workSizeIsLimited() {
+        SpritesPipelineForecastExample.checkWorkSize(500, 1000000);
+        try {
+            SpritesPipelineForecastExample.checkWorkSize(501, 1000000);
+            Assert.fail('Expected SpritesException');
+        } catch (SpritesException e) {
+            Assert.isTrue(e.getMessage().contains('simulations'), e.getMessage());
+        }
+    }
 }

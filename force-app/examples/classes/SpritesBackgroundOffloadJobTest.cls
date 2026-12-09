@@ -64,6 +64,7 @@ private class SpritesBackgroundOffloadJobTest {
         SpritesBackgroundOffloadJob.chainedForTest = new List<SpritesBackgroundOffloadJob>();
         SpritesHttpMock mock = SpritesHttpMock.install()
             .enqueue(200, '{"id":"spr_1","name":"sf-bg1"}')
+            .enqueue(404, '{"error":"not found"}')
             .enqueue(200, '{"path":"' + WORK + '/main.py","size":8}')
             .enqueue(200, '{"path":"' + WORK + '/.sprites-runner.sh","size":200}')
             .enqueue(200, '{"type":"started","timestamp":1}\n', 'application/x-ndjson');
@@ -72,7 +73,10 @@ private class SpritesBackgroundOffloadJobTest {
         Test.stopTest();
 
         Assert.isNotNull(jobId);
-        Assert.areEqual(4, mock.requests.size());
+        Assert.areEqual(5, mock.requests.size());
+        // The sprite exists, so the job first removes old files of the same job ID.
+        Assert.areEqual('DELETE', mock.requests[1].getMethod());
+        Assert.areEqual(BASE + '/fs/delete?path=' + WORK_ENCODED + '&recursive=true', mock.requests[1].getEndpoint());
         HttpRequest runner = find(mock, 'PUT', 'path=' + WORK_ENCODED + '%2F.sprites-runner.sh');
         String script = runner.getBodyAsBlob().toString();
         Assert.isTrue(script.contains('.done'), script);
@@ -213,5 +217,83 @@ private class SpritesBackgroundOffloadJobTest {
         Assert.areEqual('DELETE', mock.requests[2].getMethod());
         String text = savedText(a.Id);
         Assert.isTrue(text.contains('403'), text);
+    }
+
+    @IsTest
+    static void submitFailsWhenServiceAlreadyRuns() {
+        Account a = account();
+        SpritesBackgroundOffloadJob.chainedForTest = new List<SpritesBackgroundOffloadJob>();
+        SpritesHttpMock mock = SpritesHttpMock.install()
+            .enqueue(404, '{"error":"sprite not found"}')
+            .enqueue(201, '{"id":"spr_1","name":"sf-bg1"}')
+            .enqueue(200, '{"path":"' + WORK + '/main.py","size":8}')
+            .enqueue(200, '{"path":"' + WORK + '/.sprites-runner.sh","size":200}')
+            .enqueue(200, '{"name":"sf-bg1","message":"service is already running"}', 'application/json')
+            .enqueue(204, '');
+        Test.startTest();
+        new SpritesBackgroundOffloadJob(spec(a.Id)).execute(null);
+        Test.stopTest();
+
+        Assert.areEqual(0, SpritesBackgroundOffloadJob.chainedForTest.size());
+        Assert.areEqual(6, mock.requests.size());
+        Assert.areEqual('DELETE', mock.lastRequest().getMethod());
+        Assert.areEqual(BASE, mock.lastRequest().getEndpoint());
+        String text = savedText(a.Id);
+        Assert.isTrue(text.contains('already runs'), text);
+    }
+
+    @IsTest
+    static void pollReadsOnlyTheEndOfALargeStderr() {
+        Account a = account();
+        String entries =
+            '{"name":".done","path":"' +
+            WORK +
+            '/.done","type":"file","isDir":false,"size":0},' +
+            '{"name":".stderr.log","path":"' +
+            WORK +
+            '/.stderr.log","type":"file","isDir":false,"size":5000}';
+        SpritesHttpMock mock = SpritesHttpMock.install()
+            .enqueue(200, '{"path":"' + WORK + '","count":2,"entries":[' + entries + ']}')
+            .enqueueBlob(200, Blob.valueOf('1'), 'application/octet-stream')
+            .enqueueBlob(200, Blob.valueOf('MemoryError'), 'application/octet-stream')
+            .enqueue(204, '');
+        Test.startTest();
+        new SpritesBackgroundOffloadJob(spec(a.Id), 1).runStep();
+        Test.stopTest();
+
+        HttpRequest stderr = find(mock, 'GET', 'path=' + WORK_ENCODED + '%2F.stderr.log');
+        Assert.areEqual('bytes=1000-', stderr.getHeader('Range'));
+        String text = savedText(a.Id);
+        Assert.isTrue(text.contains('exit code 1'), text);
+        Assert.isTrue(text.contains('MemoryError'), text);
+    }
+
+    @IsTest
+    static void calloutErrorPollsAgain() {
+        SpritesHttpMock.install().enqueueException(new CalloutException('Read timed out'));
+        Test.startTest();
+        SpritesBackgroundOffloadJob next = new SpritesBackgroundOffloadJob(spec(null), 1).runStep();
+        Test.stopTest();
+
+        Assert.areEqual(2, next.pollCount);
+    }
+
+    @IsTest
+    static void onlyCalloutAndRetryableErrorsAreTemporary() {
+        Assert.isTrue(
+            SpritesBackgroundOffloadJob.isTemporary(
+                new SpritesException('Sprites: callout failed (System.CalloutException): Read timed out')
+            )
+        );
+        Assert.isFalse(SpritesBackgroundOffloadJob.isTemporary(new SpritesException('Sprites: field "size" is bad.')));
+    }
+
+    @IsTest
+    static void executeEnqueuesTheNextPollWithADelay() {
+        // No chainedForTest: execute takes the real enqueue path. The test does not run the queued job.
+        SpritesHttpMock.install().enqueue(200, listing(false)).enqueue(200, service('running', null));
+        new SpritesBackgroundOffloadJob(spec(null), 1).execute(null);
+
+        Assert.areEqual(1, Limits.getQueueableJobs());
     }
 }

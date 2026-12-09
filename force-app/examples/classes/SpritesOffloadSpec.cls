@@ -7,6 +7,24 @@ public with sharing class SpritesOffloadSpec {
     public static final String WORK_ROOT = '/tmp/salesforce-jobs';
     /** @description Maximum Queueable delay in minutes. */
     public static final Integer MAX_POLL_MINUTES = 10;
+    /** @description Runner script that a background job writes to the job folder. */
+    public static final String RUNNER_FILE = '.sprites-runner.sh';
+    /** @description Marker file. The runner writes it when the command ends. */
+    public static final String DONE_FILE = '.done';
+    /** @description File with the exit code of the command. */
+    public static final String EXIT_CODE_FILE = '.exit_code';
+    /** @description File with the standard output of a background command. */
+    public static final String STDOUT_FILE = '.stdout.log';
+    /** @description File with the standard error of a background command. */
+    public static final String STDERR_FILE = '.stderr.log';
+    /** @description Job folder names that the jobs use. Input and output files cannot use them. */
+    public static final Set<String> RESERVED_FILES = new Set<String>{
+        RUNNER_FILE,
+        DONE_FILE,
+        EXIT_CODE_FILE,
+        STDOUT_FILE,
+        STDERR_FILE
+    };
     private static final Pattern JOB_ID = Pattern.compile('^[a-z0-9][a-z0-9-]{0,39}$');
 
     /** @description Unique job ID: lowercase letters, digits, and hyphens. 1 to 40 characters. */
@@ -49,17 +67,19 @@ public with sharing class SpritesOffloadSpec {
     }
 
     /**
-     * @description Uses a sprite that you name. The job creates the sprite if it does not exist.
+     * @description Uses a sprite that you name. The job creates the sprite if it does not exist. The job does not
+     * delete this sprite. At the end, it stops the service and deletes only the job folder.
      * @param name Sprite name.
      * @return This spec.
      */
     public SpritesOffloadSpec withSprite(String name) {
         this.spriteName = name;
+        this.deleteSprite = false;
         return this;
     }
 
     /**
-     * @description Keeps the sprite at the end. The job deletes only the job folder. Use it for a shared sprite.
+     * @description Keeps the job sprite `sf-<jobId>` at the end. The job deletes only the job folder.
      * @return This spec.
      */
     public SpritesOffloadSpec keepSprite() {
@@ -144,12 +164,14 @@ public with sharing class SpritesOffloadSpec {
         if (!isRelativePath(outputFile)) {
             throw new SpritesException('Sprites: outputFile must be a relative path inside the job folder.');
         }
+        checkNotReserved(outputFile);
         for (String path : inputFiles.keySet()) {
             if (!isRelativePath(path)) {
                 throw new SpritesException(
                     'Sprites: input path "' + path + '" must be a relative path inside the job folder.'
                 );
             }
+            checkNotReserved(path);
         }
         if (pollMinutes == null || pollMinutes < 1 || pollMinutes > MAX_POLL_MINUTES) {
             throw new SpritesException('Sprites: pollMinutes must be 1 to ' + MAX_POLL_MINUTES + '.');
@@ -180,6 +202,12 @@ public with sharing class SpritesOffloadSpec {
             throw new SpritesException('Sprites: handlerClass must implement SpritesOffloadHandler.');
         }
         return (SpritesOffloadHandler) handler;
+    }
+
+    private static void checkNotReserved(String path) {
+        if (RESERVED_FILES.contains(path)) {
+            throw new SpritesException('Sprites: the file name "' + path + '" is reserved for the job.');
+        }
     }
 
     private static Boolean isRelativePath(String path) {

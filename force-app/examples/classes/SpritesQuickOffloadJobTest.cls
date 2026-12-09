@@ -77,6 +77,7 @@ private class SpritesQuickOffloadJobTest {
         Account a = account();
         SpritesHttpMock mock = SpritesHttpMock.install()
             .enqueue(200, '{"id":"spr_1","name":"sf-q1"}')
+            .enqueue(200, '{"count":1,"deleted":["/tmp/salesforce-jobs/q1"]}')
             .enqueue(200, '{"path":"/tmp/salesforce-jobs/q1/in.txt","size":4}')
             // stderr "boom", exit code 2
             .enqueueBlob(200, frames('02626f6f6d0302'), 'application/octet-stream')
@@ -85,7 +86,7 @@ private class SpritesQuickOffloadJobTest {
         new SpritesQuickOffloadJob(spec(a.Id)).execute(null);
         Test.stopTest();
 
-        Assert.areEqual(4, mock.requests.size());
+        Assert.areEqual(5, mock.requests.size());
         Assert.areEqual('DELETE', mock.lastRequest().getMethod());
         List<ContentVersion> saved = files(a.Id);
         Assert.areEqual(1, saved.size());
@@ -100,15 +101,19 @@ private class SpritesQuickOffloadJobTest {
         Account a = account();
         SpritesHttpMock mock = SpritesHttpMock.install()
             .enqueue(200, '{"id":"spr_9","name":"worker"}')
+            .enqueue(404, '{"error":"not found"}')
             .enqueue(200, '{"path":"/tmp/salesforce-jobs/q1/in.txt","size":4}')
             .enqueueBlob(200, frames('0300'), 'application/octet-stream')
             .enqueueBlob(200, Blob.valueOf('2'), 'application/octet-stream')
             .enqueue(200, '{"count":2,"deleted":["/tmp/salesforce-jobs/q1"]}');
         Test.startTest();
-        new SpritesQuickOffloadJob(spec(a.Id).withSprite('worker').keepSprite()).execute(null);
+        // withSprite keeps the sprite. The job deletes only the job folder.
+        new SpritesQuickOffloadJob(spec(a.Id).withSprite('worker')).execute(null);
         Test.stopTest();
 
-        Assert.areEqual(5, mock.requests.size());
+        Assert.areEqual(6, mock.requests.size());
+        Assert.areEqual('DELETE', mock.requests[1].getMethod());
+        Assert.areEqual(BASE + 'worker/fs/delete?path=' + WORK + '&recursive=true', mock.requests[1].getEndpoint());
         Assert.areEqual('DELETE', mock.lastRequest().getMethod());
         Assert.areEqual(BASE + 'worker/fs/delete?path=' + WORK + '&recursive=true', mock.lastRequest().getEndpoint());
         Assert.areEqual(1, files(a.Id).size());

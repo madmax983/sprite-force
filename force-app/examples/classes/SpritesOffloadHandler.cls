@@ -11,9 +11,10 @@ public interface SpritesOffloadHandler {
     void onComplete(SpritesOffloadSpec spec, Blob output);
 
     /**
-     * @description The job failed. The command exited with a code that is not 0, or a callout failed.
+     * @description The job failed. Causes: the command exited with a code that is not 0, the service failed,
+     * the command did not end after `maxPolls`, a callout failed, or the Apex job stopped with an error.
      * @param spec The job settings.
-     * @param message The reason. It can contain the end of stderr.
+     * @param message The reason. It can contain the end of stderr and a cleanup error.
      */
     void onFailure(SpritesOffloadSpec spec, String message);
 }

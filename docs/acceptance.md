@@ -12,7 +12,7 @@ Status values:
 
 | Gate | Command | Result | Log |
 | --- | --- | --- | --- |
-| Prettier, apex-ls, PMD | `bash scripts/static-check.sh` | Pass. 0 issues. | [10-green-examples.txt](evidence/10-green-examples.txt) |
+| Prettier, apex-ls, PMD | `bash scripts/static-check.sh` | Pass. 0 issues. | [12-green-examples-review.txt](evidence/12-green-examples-review.txt) |
 | Operation trace | `python3 scripts/trace-operations.py` | 52 operations, 0 errors. | [operations.md](operations.md) |
 | Apex tests and coverage | CI job `org-tests` | Not run. The secret `SF_AUTH_URL` does not exist. | — |
 
@@ -45,8 +45,8 @@ The RED logs show the gates failing before each change: [01](evidence/01-red-cor
 | AC-21 | Docs in ASD-STE100 | Met | README, CLAUDE.md, ADRs, planning, and doc comments. A review agent checked the style. All its findings are fixed except item 14. See [Review Findings Not Fixed](#review-findings-not-fixed). |
 | AC-22 | `SpritesHttpMock` for subscribers | Met (static) | `SpritesHttpMock.cls:6` (`@IsTest public`). The README section "Test Your Code" shows how to use it. Each API test uses it. |
 | AC-23 | Request models hide secrets in `toString()` | Met (static) | `SpritesConnectorModels.cls:200`, `:254`, `:306`, `:532`; `SpritesExecModels.cls:81`; `SpritesServiceModels.cls:111`, `:194`. Tests: `SpritesConnectorApiTest.createApiKeyConnector`, `createCustomApiConnector`, `testCustomApiConnectorAllFields`, `completeOAuthConnector`; `SpritesExecApiTest.execRequestToStringHidesSecrets`; `SpritesServiceApiTest.serviceModelsToStringHideEnv`. |
-| AC-24 | Quick offload example | Met (static) | `SpritesQuickOffloadJob`, `SpritesOffloadSpec`, `SpritesOffloadSteps`, `SpritesSaveAsFileHandler` in `force-app/examples/classes`. Tests: `SpritesQuickOffloadJobTest` (happy path with all 6 requests asserted, non-zero exit, kept sprite, API error with cleanup warning, spec check), `SpritesOffloadSpecTest`, `SpritesSaveAsFileHandlerTest`. RED and GREEN logs: [09](evidence/09-red-examples.txt), [10](evidence/10-green-examples.txt). |
-| AC-25 | Background offload example and forecast | Met (static) | `SpritesBackgroundOffloadJob`, `SpritesPipelineForecastExample`, static resource `SpritesForecastScript`. Tests: `SpritesBackgroundOffloadJobTest` (submit, not done, done, exit code, timeout, failed service, retryable error, kept sprite), `SpritesPipelineForecastExampleTest` (CSV, arguments, no pipeline, bad count). The Python script ran locally with 200000 simulations. Design: [ADR 0005](adr/0005-workload-offload.md). |
+| AC-24 | Quick offload example | Met (static) | `SpritesQuickOffloadJob`, `SpritesOffloadSpec`, `SpritesOffloadSteps`, `SpritesSaveAsFileHandler` in `force-app/examples/classes`. Tests: `SpritesQuickOffloadJobTest` (happy path with all 6 requests asserted, non-zero exit, named sprite kept, API error with cleanup warning, spec check), `SpritesOffloadSpecTest` (named sprite is kept, reserved names, paths, polling), `SpritesSaveAsFileHandlerTest`, `SpritesOffloadFinalizerTest` (cleanup and `onFailure` after an uncaught error). RED and GREEN logs: [09](evidence/09-red-examples.txt), [10](evidence/10-green-examples.txt), [11](evidence/11-red-examples-review.txt), [12](evidence/12-green-examples-review.txt). |
+| AC-25 | Background offload example and forecast | Met (static) | `SpritesBackgroundOffloadJob`, `SpritesPipelineForecastExample`, static resource `SpritesForecastScript`. Tests: `SpritesBackgroundOffloadJobTest` (submit with old folder delete, service already runs, not done, real enqueue with delay, done, exit code, stderr tail with `Range`, timeout, failed service, retryable and callout errors, other errors not retried, kept sprite), `SpritesPipelineForecastExampleTest` (CSV, arguments, no pipeline, bad count, work size limit). The Python script ran locally with 200000 simulations. Design: [ADR 0005](adr/0005-workload-offload.md). |
 
 ## Area Coverage
 
@@ -98,7 +98,8 @@ Apex tests did not run, because this repository has no org. The runtime review f
 These example behaviors also need an org run:
 
 - A static variable that a test sets is visible in the Queueable that `Test.stopTest()` runs (`chainedForTest`).
-- `System.enqueueJob(job, AsyncOptions)` with a delay works in a chained job.
+- `System.enqueueJob(job, AsyncOptions)` with a delay works in a chained job and in a test.
+- A finalizer can make callouts, and a test class can implement `FinalizerContext`.
 - A sprite does not suspend while a service runs.
 
 To run the tests, add the repository secret `SF_AUTH_URL` (a Dev Hub SFDX auth URL). Then run CI again.

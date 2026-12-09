@@ -8,7 +8,8 @@ public with sharing class SpritesOffloadSteps {
     private static final Integer MAX_ERROR_TEXT = 2000;
 
     /**
-     * @description Gets the sprite. Creates it if it does not exist.
+     * @description Gets the sprite. Creates it if it does not exist. If the sprite exists, deletes the old job
+     * folder, so files of an earlier run with the same job ID do not change the result.
      * @param client The client.
      * @param spec The job settings.
      */
@@ -24,6 +25,15 @@ public with sharing class SpritesOffloadSteps {
                     new SpritesSpriteModels.CreateSpriteRequest(spec.getSpriteName())
                         .withLabels(new List<String>{ SPRITE_LABEL })
                 );
+            return;
+        }
+        try {
+            deleteWorkDir(client, spec);
+        } catch (SpritesApiException e) {
+            // 404: the folder does not exist. This is the usual case.
+            if (e.statusCode != 404) {
+                throw e;
+            }
         }
     }
 
@@ -82,11 +92,7 @@ public with sharing class SpritesOffloadSteps {
             if (serviceName != null) {
                 client.services().stopService(spec.getSpriteName(), serviceName, null);
             }
-            client.files()
-                .deleteFile(
-                    spec.getSpriteName(),
-                    new SpritesFileSystemModels.DeleteFileRequest(spec.getWorkDir()).withRecursive(true)
-                );
+            deleteWorkDir(client, spec);
             return null;
         } catch (SpritesApiException e) {
             // The sprite or the folder is already gone.
@@ -94,6 +100,14 @@ public with sharing class SpritesOffloadSteps {
         } catch (SpritesException e) {
             return 'Cleanup failed: ' + e.getMessage();
         }
+    }
+
+    private static void deleteWorkDir(SpritesClient client, SpritesOffloadSpec spec) {
+        client.files()
+            .deleteFile(
+                spec.getSpriteName(),
+                new SpritesFileSystemModels.DeleteFileRequest(spec.getWorkDir()).withRecursive(true)
+            );
     }
 
     /**

@@ -7,29 +7,31 @@
  * clean up, and call the handler. If not, wait `pollMinutes` and check again, up to `maxPolls` times.
  *
  * The runner script writes `.exit_code` and then `.done`. If the service starts again after the command ends,
- * the script sees `.done` and stops. So the command runs one time.
+ * the script sees `.done` and exits. If the service starts again while the command runs, the command starts
+ * again from the beginning. Write commands that can run again safely.
  */
 public with sharing class SpritesBackgroundOffloadJob implements Queueable, Database.AllowsCallouts {
-    /** @description Runner script in the job folder. */
-    public static final String RUNNER_FILE = '.sprites-runner.sh';
-    private static final String DONE_FILE = '.done';
-    private static final String EXIT_CODE_FILE = '.exit_code';
-    private static final String STDERR_FILE = '.stderr.log';
     private static final String START_LOG_DURATION = '1s';
     private static final Integer STDERR_TAIL = 1000;
+    // Read at most this many bytes from the end of stderr. This keeps the heap small.
+    private static final Long STDERR_READ_BYTES = 4000;
+    private static final String CALLOUT_FAILED = 'Sprites: callout failed';
     private static final String RUNNER_SCRIPT = String.join(
         new List<String>{
             '#!/bin/sh',
-            '# Written by SpritesBackgroundOffloadJob. Runs the job command one time.',
+            '# Written by SpritesBackgroundOffloadJob. Does not run the command again after it ends.',
             'cd "$(dirname "$0")" || exit 1',
             'if [ -f ' +
-            DONE_FILE +
+            SpritesOffloadSpec.DONE_FILE +
             ' ]; then',
             '    exit 0',
             'fi',
-            '"$@" > .stdout.log 2> ' + STDERR_FILE,
-            'echo $? > ' + EXIT_CODE_FILE,
-            'touch ' + DONE_FILE,
+            '"$@" > ' +
+            SpritesOffloadSpec.STDOUT_FILE +
+            ' 2> ' +
+            SpritesOffloadSpec.STDERR_FILE,
+            'echo $? > ' + SpritesOffloadSpec.EXIT_CODE_FILE,
+            'touch ' + SpritesOffloadSpec.DONE_FILE,
             ''
         },
         '\n'
@@ -72,9 +74,12 @@ public with sharing class SpritesBackgroundOffloadJob implements Queueable, Data
 
     /**
      * @description Runs one step. Enqueues the next poll step if the command has not ended.
-     * @param context The Queueable context. Can be null.
+     * @param context The Queueable context. Null in a direct call. Then the job attaches no finalizer.
      */
     public void execute(QueueableContext context) {
+        if (context != null) {
+            System.attachFinalizer(new SpritesOffloadFinalizer(spec, spec.getServiceName()));
+        }
         SpritesBackgroundOffloadJob next = runStep();
         if (next == null) {
             return;
@@ -116,26 +121,38 @@ public with sharing class SpritesBackgroundOffloadJob implements Queueable, Data
         SpritesOffloadSteps.uploadInputs(client, spec);
         // The poll steps do not need the inputs. Do not keep them in the queued job state.
         spec.inputFiles.clear();
-        SpritesOffloadSteps.writeFile(client, spec, RUNNER_FILE, Blob.valueOf(RUNNER_SCRIPT));
-        List<String> args = new List<String>{ spec.getWorkPath(RUNNER_FILE) };
+        SpritesOffloadSteps.writeFile(client, spec, SpritesOffloadSpec.RUNNER_FILE, Blob.valueOf(RUNNER_SCRIPT));
+        List<String> args = new List<String>{ spec.getWorkPath(SpritesOffloadSpec.RUNNER_FILE) };
         args.addAll(spec.command);
-        client.services()
+        SpritesServiceModels.ServiceStartResult started = client.services()
             .createService(
                 spec.getSpriteName(),
                 spec.getServiceName(),
                 new SpritesServiceModels.ServiceRequest('sh').withArgs(args).withDir(spec.getWorkDir()),
                 START_LOG_DURATION
             );
+        if (started.alreadyRunning) {
+            throw new SpritesException(
+                'Sprites: the service ' + spec.getServiceName() + ' already runs. Use a new jobId.'
+            );
+        }
     }
 
     // Returns true when the job has an outcome. Returns false when the command still runs.
     private Boolean poll(SpritesClient client, Outcome outcome) {
-        if (isDone(client)) {
-            String exitCode = SpritesOffloadSteps.readFile(client, spec, EXIT_CODE_FILE).toString().trim();
+        Map<String, SpritesFileSystemModels.Entry> files = listWorkDir(client);
+        if (files.containsKey(SpritesOffloadSpec.DONE_FILE)) {
+            String exitCode = SpritesOffloadSteps.readFile(client, spec, SpritesOffloadSpec.EXIT_CODE_FILE)
+                .toString()
+                .trim();
             if (exitCode == '0') {
                 outcome.output = SpritesOffloadSteps.readFile(client, spec, spec.outputFile);
             } else {
-                outcome.failure = 'The command stopped with exit code ' + exitCode + '.\n' + readStderr(client);
+                outcome.failure =
+                    'The command stopped with exit code ' +
+                    exitCode +
+                    '.\n' +
+                    readStderr(client, files.get(SpritesOffloadSpec.STDERR_FILE));
             }
             return true;
         }
@@ -152,25 +169,30 @@ public with sharing class SpritesBackgroundOffloadJob implements Queueable, Data
         return false;
     }
 
-    private Boolean isDone(SpritesClient client) {
+    private Map<String, SpritesFileSystemModels.Entry> listWorkDir(SpritesClient client) {
         SpritesFileSystemModels.DirectoryListing listing = client.files()
             .listDirectory(spec.getSpriteName(), new SpritesFileSystemModels.ListDirectoryRequest(spec.getWorkDir()));
+        Map<String, SpritesFileSystemModels.Entry> byName = new Map<String, SpritesFileSystemModels.Entry>();
         for (SpritesFileSystemModels.Entry entry : listing.entries) {
-            if (DONE_FILE.equals(entry.name)) {
-                return true;
-            }
+            byName.put(entry.name, entry);
         }
-        return false;
+        return byName;
     }
 
-    private String readStderr(SpritesClient client) {
+    private String readStderr(SpritesClient client, SpritesFileSystemModels.Entry stderrEntry) {
+        SpritesFileSystemModels.ReadFileRequest request = new SpritesFileSystemModels.ReadFileRequest(
+            spec.getWorkPath(SpritesOffloadSpec.STDERR_FILE)
+        );
+        if (stderrEntry != null && stderrEntry.size != null && stderrEntry.size > STDERR_READ_BYTES) {
+            request.withRange(stderrEntry.size - STDERR_READ_BYTES, null);
+        }
         try {
-            return SpritesOffloadSteps.tail(
-                SpritesOffloadSteps.readFile(client, spec, STDERR_FILE).toString(),
-                STDERR_TAIL
-            );
+            Blob stderr = client.files().readFile(spec.getSpriteName(), request);
+            return SpritesOffloadSteps.tail(stderr.toString(), STDERR_TAIL);
         } catch (SpritesException e) {
             return '(stderr is not available: ' + e.getMessage() + ')';
+        } catch (StringException e) {
+            return '(stderr is not UTF-8 text)';
         }
     }
 
@@ -179,8 +201,12 @@ public with sharing class SpritesBackgroundOffloadJob implements Queueable, Data
     }
 
     // A callout failure or a retryable API status can clear by itself. The next poll tries again.
+    @TestVisible
     private static Boolean isTemporary(SpritesException e) {
-        return e instanceof SpritesApiException ? ((SpritesApiException) e).isRetryable() : true;
+        if (e instanceof SpritesApiException) {
+            return ((SpritesApiException) e).isRetryable();
+        }
+        return e.getMessage() != null && e.getMessage().startsWith(CALLOUT_FAILED);
     }
 
     private class Outcome {

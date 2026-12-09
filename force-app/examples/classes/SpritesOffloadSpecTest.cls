@@ -36,10 +36,18 @@ private class SpritesOffloadSpecTest {
     }
 
     @IsTest
-    static void sharedSprite() {
-        SpritesOffloadSpec value = spec().withSprite('shared-worker').keepSprite();
+    static void namedSpriteIsKept() {
+        // A job must not delete a sprite that it did not name for itself.
+        SpritesOffloadSpec value = spec().withSprite('shared-worker');
         value.validate();
         Assert.areEqual('shared-worker', value.getSpriteName());
+        Assert.isFalse(value.deleteSprite);
+    }
+
+    @IsTest
+    static void keepSpriteKeepsTheJobSprite() {
+        SpritesOffloadSpec value = spec().keepSprite();
+        Assert.areEqual('sf-job-1', value.getSpriteName());
         Assert.isFalse(value.deleteSprite);
     }
 
@@ -62,6 +70,17 @@ private class SpritesOffloadSpecTest {
             assertRejected(new SpritesOffloadSpec('job-1', new List<String>{ 'ls' }, bad, HANDLER), 'outputFile');
             assertRejected(spec().withInput(bad, Blob.valueOf('x')), 'input path');
         }
+    }
+
+    @IsTest
+    static void rejectsReservedFileNames() {
+        for (String reserved : SpritesOffloadSpec.RESERVED_FILES) {
+            assertRejected(new SpritesOffloadSpec('job-1', new List<String>{ 'ls' }, reserved, HANDLER), 'reserved');
+            assertRejected(spec().withInput(reserved, Blob.valueOf('x')), 'reserved');
+        }
+        Assert.isTrue(SpritesOffloadSpec.RESERVED_FILES.contains('.done'));
+        // The same name in a subfolder is not reserved.
+        spec().withInput('data/.done', Blob.valueOf('x')).validate();
     }
 
     @IsTest

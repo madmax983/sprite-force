@@ -1,0 +1,23 @@
+RED: tests for the review fixes of the examples, written before the code.
+Command: bash scripts/static-check.sh
+
+== Prettier
+Checking formatting...
+All matched files use Prettier code style!
+== apex-ls (semantic check)
+/home/user/sprite-force/force-app/examples/classes/SpritesBackgroundOffloadJobTest.cls
+Error: line 284:12 to 286:13: Method is not visible: isTemporary(SpritesException)
+Error: line 288 at 23-117: Method is not visible: isTemporary(SpritesException)
+/home/user/sprite-force/force-app/examples/classes/SpritesOffloadFinalizerTest.cls
+missing-type: line 41 at 12-35: No type declaration found for 'SpritesOffloadFinalizer'
+missing-type: line 68 at 12-35: No type declaration found for 'SpritesOffloadFinalizer'
+missing-type: line 84 at 12-35: No type declaration found for 'SpritesOffloadFinalizer'
+/home/user/sprite-force/force-app/examples/classes/SpritesOffloadSpecTest.cls
+unknown-field-or-type: line 77 at 31-64: Unknown field or type 'RESERVED_FILES' on 'SpritesOffloadSpec'
+unknown-field-or-type: line 77 at 31-64: Unknown field or type 'RESERVED_FILES' on 'SpritesOffloadSpec'
+unknown-field-or-type: line 81 at 22-55: Unknown field or type 'RESERVED_FILES' on 'SpritesOffloadSpec'
+unknown-field-or-type: line 81 at 22-55: Unknown field or type 'RESERVED_FILES' on 'SpritesOffloadSpec'
+/home/user/sprite-force/force-app/examples/classes/SpritesPipelineForecastExampleTest.cls
+Missing: line 105 at 8-66: No matching method found for 'checkWorkSize' on 'SpritesPipelineForecastExample' taking arguments 'System.Integer, System.Integer'
+Missing: line 107 at 12-70: No matching method found for 'checkWorkSize' on 'SpritesPipelineForecastExample' taking arguments 'System.Integer, System.Integer'
+apex-ls: issues found

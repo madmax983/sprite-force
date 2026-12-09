@@ -6,13 +6,15 @@
  * the data.
  *
  * Usage (Anonymous Apex):
- * `Id jobId = SpritesPipelineForecastExample.run(accountId, 200000);`
+ * `Id asyncJobId = SpritesPipelineForecastExample.run(accountId, 200000);`
  */
 public with sharing class SpritesPipelineForecastExample {
     /** @description Static resource that holds the Python script. */
     public static final String SCRIPT_RESOURCE = 'SpritesForecastScript';
     /** @description Maximum simulation runs. */
     public static final Integer MAX_SIMULATIONS = 1000000;
+    /** @description Maximum value of deals times simulations. The script needs about 1 minute for each 10^9. */
+    public static final Long MAX_WORK = 500000000L;
     private static final String CSV_FILE = 'opportunities.csv';
     private static final String SCRIPT_FILE = 'forecast.py';
     private static final String OUTPUT_FILE = 'forecast.json';
@@ -22,7 +24,8 @@ public with sharing class SpritesPipelineForecastExample {
      * @param accountId The account. The job reads its open opportunities and saves the result on it.
      * @param simulations Simulation runs. 1 to 1000000.
      * @return The ID of the first Queueable job.
-     * @throws SpritesException If the simulation count is not valid, or the account has no open opportunities.
+     * @throws SpritesException If the simulation count is not valid or too large for the deal count, or the
+     * account has no open opportunities.
      */
     public static Id run(Id accountId, Integer simulations) {
         if (simulations == null || simulations < 1 || simulations > MAX_SIMULATIONS) {
@@ -39,6 +42,7 @@ public with sharing class SpritesPipelineForecastExample {
         if (pipeline.isEmpty()) {
             throw new SpritesException('Sprites: the account has no open opportunities.');
         }
+        checkWorkSize(pipeline.size(), simulations);
         StaticResource script = [SELECT Body FROM StaticResource WHERE Name = :SCRIPT_RESOURCE WITH USER_MODE LIMIT 1];
 
         String jobId = 'forecast-' + EncodingUtil.convertToHex(Crypto.generateAesKey(128)).left(12);
@@ -54,6 +58,15 @@ public with sharing class SpritesPipelineForecastExample {
             .withContext(SpritesSaveAsFileHandler.CONTEXT_TITLE, 'Pipeline forecast')
             .withPolling(1, 30);
         return SpritesBackgroundOffloadJob.start(spec);
+    }
+
+    @TestVisible
+    private static void checkWorkSize(Integer deals, Integer simulations) {
+        if ((Long) deals * simulations > MAX_WORK) {
+            throw new SpritesException(
+                'Sprites: deals times simulations must be ' + MAX_WORK + ' or less. Use fewer simulations.'
+            );
+        }
     }
 
     @TestVisible
