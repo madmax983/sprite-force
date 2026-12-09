@@ -1,0 +1,5 @@
+node_modules
+tools/lib
+docs/**/*.md
+README.md
+CLAUDE.md

@@ -1,0 +1,26 @@
+# Review round 2: RED and GREEN evidence
+# Date: 2026-12-09T16:50Z
+
+## RED: stricter trace (binary body check), before the test remap
+$ python3 scripts/trace-operations.py
+ERROR: test SpritesExecApiTest.execCommandSendsQueryAndDecodesOutput does not assert the binary body for exec_command
+52 operations, 1 errors
+
+Runtime RED (needs an org):
+- SpritesHttpTest.calloutFailureIsWrapped and calloutFailureHidesQuery: the old code chained the CalloutException cause.
+- SpritesApiExceptionTest.singleWordErrorIsNotCode: the old pattern made 'unauthorized' the errorCode.
+- SpritesConnectorApiTest.updateCustomApiConnectorRejectsAccessPolicy: the old code dropped the policy without an error.
+
+## GREEN
+$ bash scripts/static-check.sh
+== Prettier
+Checking formatting...
+All matched files use Prettier code style!
+== apex-ls (semantic check)
+apex-ls: no issues
+== PMD
+[main] INFO net.sourceforge.pmd.cli - Found no violations.
+PMD: no issues at priority 1-3
+
+$ python3 scripts/trace-operations.py
+52 operations, 0 errors

@@ -1,0 +1,16 @@
+{
+  "name": "sprite-force",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Apex client for the Sprites API",
+  "scripts": {
+    "format": "prettier --write \"force-app/**/*.{cls,xml}\"",
+    "format:check": "prettier --check \"force-app/**/*.{cls,xml}\"",
+    "check": "bash scripts/static-check.sh"
+  },
+  "devDependencies": {
+    "@prettier/plugin-xml": "^3.4.1",
+    "prettier": "^3.3.3",
+    "prettier-plugin-apex": "^2.1.5"
+  }
+}

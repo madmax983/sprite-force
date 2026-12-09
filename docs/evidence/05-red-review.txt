@@ -1,0 +1,39 @@
+# Review round 1: RED evidence
+# Date: 2026-12-09T16:43Z
+
+## Operation trace with the new HTTP method check (before the test fixes)
+$ python3 scripts/trace-operations.py
+ERROR: test SpritesConnectorApiTest.createCustomApiConnector does not assert HTTP method POST for create_custom_api_connector
+ERROR: test SpritesConnectorApiTest.provisionConnector does not assert HTTP method POST for provision_connector
+ERROR: test SpritesConnectorApiTest.getAndDeleteConnector does not assert HTTP method GET for get_connector
+ERROR: test SpritesConnectorApiTest.getConnectorBalance does not assert HTTP method GET for get_connector_balance
+ERROR: test SpritesConnectorApiTest.getConnectorUsage does not assert HTTP method GET for get_connector_usage
+ERROR: test SpritesSpriteApiTest.listSpritesSendsQueryAndMapsPage does not assert HTTP method GET for list_sprites
+ERROR: test SpritesCheckpointApiTest.listCheckpointsSendsFlagsAndMaps does not assert HTTP method GET for list_checkpoints
+ERROR: test SpritesCheckpointApiTest.getCheckpointMapsHistory does not assert HTTP method GET for get_checkpoint
+ERROR: test SpritesFileSystemApiTest.changeModePostsJson does not assert HTTP method POST for change_file_mode
+ERROR: test SpritesFileSystemApiTest.changeOwnerPostsJson does not assert HTTP method POST for change_file_owner
+ERROR: test SpritesFileSystemApiTest.copyFilePostsJson does not assert HTTP method POST for copy_file
+ERROR: test SpritesFileSystemApiTest.listDirectoryMapsEntries does not assert HTTP method GET for list_directory
+ERROR: test SpritesPolicyApiTest.privilegesPolicyRoundTrip does not assert HTTP method GET for get_privileges_policy
+ERROR: test SpritesPolicyApiTest.resourcesPolicyRoundTrip does not assert HTTP method GET for get_resources_policy
+ERROR: test SpritesPolicyApiTest.resourcesPolicyRoundTrip does not assert HTTP method POST for set_resources_policy
+ERROR: test SpritesServiceApiTest.listServicesMapsState does not assert HTTP method GET for list_services
+ERROR: test SpritesServiceApiTest.getServiceWithoutState does not assert HTTP method GET for get_service
+ERROR: test SpritesUsageApiTest.getUsageSendsQueryAndMaps does not assert HTTP method GET for get_usage
+ERROR: test SpritesUsageApiTest.listUsageSprites does not assert HTTP method GET for list_usage_sprites
+ERROR: test SpritesUsageApiTest.getSpriteUsageIgnoresGroupBy does not assert HTTP method GET for get_sprite_usage
+52 operations, 20 errors
+
+## Static gates on the new tests
+The new runtime tests compile. apex-ls shows no errors, so it cannot show RED for them.
+Their RED state is runtime behavior. Only an org run (CI with SF_AUTH_URL) can show it.
+Each new test asserts a value that the old code did not give. Examples:
+- SpritesApiExceptionTest.hugeRetryAfterHeaderIsIgnored: the old code threw TypeException.
+- SpritesApiExceptionTest.badFieldKeepsOtherFields: the old code set errorCode to null.
+- SpritesRequestTest.dotSegmentPathParamIsRejected: the old code accepted '..'.
+- SpritesHttpTest.calloutFailureHidesQuery: the old code copied the query into the message.
+- SpritesConfigTest.bearerTokenWithNamedCredentialIsRejected: the old code accepted the token.
+- SpritesJsonTest.numberGettersRejectOverflow: the old code wrapped 3000000000 to a negative Integer.
+- SpritesPolicyApiTest.resourcesPolicyWithoutMemorySendsEmptyObject: the old code threw for a null limit.
+- SpritesConnectorApiTest.updateCustomApiConnectorAllowsPartial: the old code sent access_policy.
