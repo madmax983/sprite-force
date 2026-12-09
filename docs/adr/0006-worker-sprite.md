@@ -16,8 +16,12 @@ The Sprites API has file operations and services. It has no queue. A service can
 - The worker claims a job with a rename from `inbox/` to `running/`. Only one claim can succeed.
 - The worker runs only scripts in `tasks/`. A job names a task and gives arguments. It cannot send a command. Task names and job IDs cannot contain `/` or start with `.`.
 - Salesforce polls for `done/<id>.json`. One callout for each poll. The worker does not call Salesforce, so the sprite needs no Salesforce credential.
-- The job sends a timeout that ends 30 seconds before its last poll. The last poll then finds a result.
-- After a restart, the worker marks the jobs in `running/` as failed. It does not run them again, because a task can have side effects.
+- The job sends a deadline (Unix time) 30 seconds before its last poll, counted from the submit. The worker rejects a job that is still in the inbox at the deadline, and stops a task at it. The last poll then finds a result. If it finds none, the job deletes its job file from the inbox.
+- The worker uses wall-clock time for deadlines, so time while the sprite is suspended counts.
+- After a restart, the worker marks the jobs in `running/` as failed and stops their tasks (it keeps a `.pid` file for each job). It does not run them again, because a task can have side effects.
+- The worker catches errors in each step of its loop. One bad file does not stop it.
+- `install` sets the mode `777` on the worker folder. The worker sets the same mode on the queue folders. The file system API and the service can use different Linux users.
+- If the service runs another command (for example another `maxParallel`), the API returns 409. `install` then stops the service and creates it again.
 - Reuse `SpritesOffloadSpec`, `SpritesOffloadHandler`, and `SpritesOffloadFinalizer`. `command[0]` is the task name. The spec gets `withWorkRoot`.
 - Test the worker with Python `unittest` in `tests/worker`. The static gate and CI run these tests.
 

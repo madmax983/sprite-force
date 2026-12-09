@@ -85,9 +85,14 @@ private class SpritesWorkerJobTest {
             manifest.getEndpoint().startsWith(BASE + '/fs/write?path=' + ROOT_ENCODED + '%2Finbox%2F.w1.json.tmp'),
             manifest.getEndpoint()
         );
+        Map<String, Object> job = (Map<String, Object>) JSON.deserializeUntyped(manifest.getBodyAsBlob().toString());
+        // The deadline counts from the submit. The worker rejects a job that waits in the inbox past it.
+        Long deadline = Long.valueOf(String.valueOf(job.remove('deadline')));
+        Long expected = Datetime.now().getTime() / 1000 + 570;
+        Assert.isTrue(Math.abs(deadline - expected) <= 60, 'deadline ' + deadline + ', expected about ' + expected);
         Assert.areEqual(
             JSON.deserializeUntyped('{"id":"w1","task":"count.sh","args":["in.txt","out.txt"],"timeoutSeconds":570}'),
-            JSON.deserializeUntyped(manifest.getBodyAsBlob().toString())
+            job
         );
 
         HttpRequest rename = mock.lastRequest();
@@ -109,13 +114,14 @@ private class SpritesWorkerJobTest {
         SpritesHttpMock mock = SpritesHttpMock.install()
             .enqueue(404, '{"error":"service not found"}')
             .enqueue(404, '{"error":"not found"}')
+            .enqueue(404, '{"error":"not found"}')
             .enqueue(404, '{"error":"not found"}');
         Test.startTest();
         SpritesWorkerJob next = new SpritesWorkerJob(spec(a.Id)).runStep();
         Test.stopTest();
 
         Assert.isNull(next);
-        Assert.areEqual(3, mock.requests.size());
+        Assert.areEqual(4, mock.requests.size());
         String text = savedText(a.Id);
         Assert.isTrue(text.startsWith('Count (failed): '), text);
         Assert.isTrue(text.contains('SpritesWorker.install'), text);
@@ -200,8 +206,9 @@ private class SpritesWorkerJobTest {
     @IsTest
     static void lastPollWithoutResultTimesOut() {
         Account a = account();
-        SpritesHttpMock.install()
+        SpritesHttpMock mock = SpritesHttpMock.install()
             .enqueue(404, '{"error":"not found"}')
+            .enqueue(200, '{"count":1,"deleted":["' + ROOT + '/inbox/w1.json"]}')
             .enqueue(200, '{"count":1,"deleted":[]}')
             .enqueue(404, '{"error":"not found"}');
         Test.startTest();
@@ -209,6 +216,13 @@ private class SpritesWorkerJobTest {
         Test.stopTest();
 
         Assert.isNull(next);
+        // The job takes back its job file, so the worker does not run a job that nobody waits for.
+        Assert.areEqual(4, mock.requests.size());
+        Assert.areEqual('DELETE', mock.requests[1].getMethod());
+        Assert.areEqual(
+            BASE + '/fs/delete?path=' + ROOT_ENCODED + '%2Finbox%2Fw1.json',
+            mock.requests[1].getEndpoint()
+        );
         String text = savedText(a.Id);
         Assert.isTrue(text.contains('did not finish the job after 5 polls'), text);
     }

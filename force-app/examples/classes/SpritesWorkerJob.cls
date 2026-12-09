@@ -14,7 +14,9 @@
 public with sharing class SpritesWorkerJob implements Queueable, Database.AllowsCallouts {
     private static final Integer STDERR_TAIL = 1000;
     private static final Integer MAX_TIMEOUT_SECONDS = 7 * 24 * 3600;
-    // The worker stops the task this many seconds before the last poll. Then the last poll finds a result.
+    // The job gives the worker a deadline this many seconds before the last poll. The deadline counts from the
+    // submit, so time in the inbox counts too. The worker rejects a job after the deadline, and stops a task at it.
+    // Then the last poll finds a result.
     private static final Integer TIMEOUT_MARGIN_SECONDS = 30;
 
     /** @description Jobs that the chain step would enqueue. Tests set it, because tests cannot chain jobs. */
@@ -96,12 +98,13 @@ public with sharing class SpritesWorkerJob implements Queueable, Database.Allows
         SpritesClient client = new SpritesClient();
         Blob output = null;
         String failure = null;
+        Map<String, Object> result = null;
         try {
             if (pollCount == 0) {
                 submit(client);
                 return nextPoll();
             }
-            Map<String, Object> result = readResult(client);
+            result = readResult(client);
             if (result == null) {
                 if (pollCount < spec.maxPolls) {
                     return nextPoll();
@@ -118,7 +121,8 @@ public with sharing class SpritesWorkerJob implements Queueable, Database.Allows
             }
             failure = e.getMessage();
         }
-        String cleanupWarning = cleanUp(client);
+        // No result: the job can still wait in the inbox. Take it back, so the worker does not run it.
+        String cleanupWarning = cleanUp(client, result == null);
         SpritesOffloadSteps.finish(spec, output, failure, cleanupWarning);
         return null;
     }
@@ -143,7 +147,8 @@ public with sharing class SpritesWorkerJob implements Queueable, Database.Allows
             'id' => spec.jobId,
             'task' => task,
             'args' => args,
-            'timeoutSeconds' => timeoutSeconds(spec)
+            'timeoutSeconds' => timeoutSeconds(spec),
+            'deadline' => Datetime.now().getTime() / 1000 + timeoutSeconds(spec)
         };
         String tmpPath = SpritesWorker.ROOT + '/inbox/.' + spec.jobId + '.json.tmp';
         client.files()
@@ -152,14 +157,7 @@ public with sharing class SpritesWorkerJob implements Queueable, Database.Allows
                 new SpritesFileSystemModels.WriteFileRequest(tmpPath, Blob.valueOf(JSON.serialize(job)))
                     .withMkdirParents(true)
             );
-        client.files()
-            .renameFile(
-                sprite,
-                new SpritesFileSystemModels.RenameRequest(
-                    tmpPath,
-                    SpritesWorker.ROOT + '/inbox/' + spec.jobId + '.json'
-                )
-            );
+        client.files().renameFile(sprite, new SpritesFileSystemModels.RenameRequest(tmpPath, inboxPath()));
     }
 
     // Returns null when the worker has not written the result yet.
@@ -203,15 +201,30 @@ public with sharing class SpritesWorkerJob implements Queueable, Database.Allows
         return String.isBlank(tail) ? text : text + '\n' + tail;
     }
 
-    private String cleanUp(SpritesClient client) {
-        String warning = SpritesOffloadSteps.cleanUp(client, spec, null);
-        try {
-            SpritesOffloadSteps.deleteFileIfExists(client, spec.getSpriteName(), resultPath());
-        } catch (SpritesException e) {
-            String resultWarning = 'Cleanup failed: ' + e.getMessage();
-            warning = warning == null ? resultWarning : warning + '\n' + resultWarning;
+    private String cleanUp(SpritesClient client, Boolean withdrawJob) {
+        String warning = null;
+        if (withdrawJob) {
+            warning = deleteFile(client, inboxPath(), warning);
         }
-        return warning;
+        String folderWarning = SpritesOffloadSteps.cleanUp(client, spec, null);
+        if (folderWarning != null) {
+            warning = warning == null ? folderWarning : warning + '\n' + folderWarning;
+        }
+        return deleteFile(client, resultPath(), warning);
+    }
+
+    private String deleteFile(SpritesClient client, String path, String warning) {
+        try {
+            SpritesOffloadSteps.deleteFileIfExists(client, spec.getSpriteName(), path);
+            return warning;
+        } catch (SpritesException e) {
+            String text = 'Cleanup failed: ' + e.getMessage();
+            return warning == null ? text : warning + '\n' + text;
+        }
+    }
+
+    private String inboxPath() {
+        return SpritesWorker.ROOT + '/inbox/' + spec.jobId + '.json';
     }
 
     private String resultPath() {

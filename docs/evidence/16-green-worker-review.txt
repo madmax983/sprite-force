@@ -1,0 +1,35 @@
+GREEN: worker sprite review fixes. Command: bash scripts/static-check.sh
+
+== Prettier
+Checking formatting...
+All matched files use Prettier code style!
+== apex-ls (semantic check)
+apex-ls: no issues
+== PMD
+PMD: no issues at priority 1-3
+== Worker script tests (Python)
+.........Job worker for a sprite. It runs as a sprite service and processes jobs from Salesforce.
+
+SpritesWorker installs this script and starts it. SpritesWorkerJob sends the jobs.
+
+Usage: python3 worker.py <root> [--max-parallel N] [--poll-seconds S]
+
+Folders in <root>:
+  tasks/    Task scripts. Only these can run. `.py` runs with python3, `.sh` with sh.
+  inbox/    New jobs: <id>.json. Salesforce writes .<id>.json.tmp, then renames it.
+  running/  Jobs that run now.
+  done/     Results: <id>.json.
+  jobs/<id> Input and output files of a job. The task runs in this folder.
+
+Job file: {"id": "...", "task": "name.py", "args": ["..."], "timeoutSeconds": 3600, "deadline": 1767225600}
+          `deadline` (optional) is a Unix time in seconds. The worker rejects the job after it, and stops the
+          task at it.
+Result:   {"id", "task", "status", "exitCode", "error", "stderrTail", "startedAt", "finishedAt", "seconds"}
+Status:   succeeded, failed, timed_out, or rejected.
+
+.................
+----------------------------------------------------------------------
+Ran 26 tests in 3.203s
+
+OK
+exit: 0

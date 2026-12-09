@@ -97,13 +97,17 @@ Folders in `/var/tmp/salesforce-worker` on the sprite:
 | `done/` | Result files. The worker deletes results after 7 days. |
 | `jobs/<id>/` | Input and output files of a job. The task runs in this folder. |
 
-The job file is `{"id", "task", "args", "timeoutSeconds"}`. The result file is `{"id", "task", "status", "exitCode", "error", "stderrTail", "startedAt", "finishedAt", "seconds"}`. The status is `succeeded`, `failed`, `timed_out`, or `rejected`.
+The job file is `{"id", "task", "args", "timeoutSeconds", "deadline"}`. `deadline` is a Unix time in seconds. The result file is `{"id", "task", "status", "exitCode", "error", "stderrTail", "startedAt", "finishedAt", "seconds"}`. The status is `succeeded`, `failed`, `timed_out`, or `rejected`.
 
 Rules of the worker:
 
 - It runs at most `maxParallel` jobs at the same time (default 2). Other jobs wait in `inbox/`.
-- It stops a task after `timeoutSeconds`. The job sends a timeout that ends 30 seconds before its last poll.
-- If the worker restarts, the jobs that ran fail with "The worker restarted during the job." The worker does not run them again, because a task can have side effects.
+- It stops a task after `timeoutSeconds`, or at `deadline` if that comes first. It also stops the processes that the task started in the background.
+- It rejects a job that is still in `inbox/` at its `deadline`. The job sets the deadline 30 seconds before its last poll, counted from the submit. So the last poll finds a result, also when the job waited in the inbox.
+- If the last poll finds no result, the job deletes its job file from `inbox/`. Then the worker does not run a job that nobody waits for.
+- If the worker restarts, the jobs that ran fail with "The worker restarted during the job." The new worker stops their tasks. It does not run them again, because a task can have side effects.
+- An error in one step (for example, a file that Salesforce deletes during a prune) does not stop the worker.
+- A second job with the ID of a running job waits until the first job ends.
 - It rejects a job if the task is not installed, or if the job file is not valid.
 
 Set up a worker (Anonymous Apex, one time):
@@ -114,7 +118,9 @@ SpritesWorker.install('report-worker', new Map<String, Blob>{
 });
 ```
 
-Run `install` again to add or change tasks. If the worker runs, `install` restarts it, and jobs that run then fail.
+Run `install` again to add or change tasks. If the worker runs, `install` restarts it, and jobs that run during the restart fail. If you change `maxParallel`, `install` stops the old service and starts the new one.
+
+`install` sets the mode `777` on the worker folder and its content. The worker sets the same mode on the queue folders. Then the file system API and the service can both write there, also if they use different Linux users.
 
 Send a job. `command[0]` is the task name. The other items are its arguments:
 
@@ -211,7 +217,7 @@ public with sharing class MyReportHandler implements SpritesOffloadHandler {
 - **Secrets.** Do not put secrets in the command or in the context. The queued job stores the spec. The exec URL and the service definition show the command. Store secrets on the sprite, or use a Sprites connector.
 - **Handler class.** The job makes the handler from its class name. Do not let users set `handlerClass`.
 - **Idle sprites.** The examples assume that a sprite does not suspend while a service runs, and that the service starts again when the sprite wakes.
-- **File owner.** The worker assumes that the file system API and the service use the same Linux user. Then the worker can move the job files that Salesforce writes.
+- **File owner.** The file system API creates the job folder `jobs/<id>`. If the service uses another Linux user and is not root, the task cannot write its output there. This case is not tested.
 - **Worker updates.** `SpritesWorker.install` restarts a running worker. Jobs that run at that time fail.
 - **Tests.** Apex tests cannot chain Queueables. The tests read the next job from `chainedForTest`. The worker script has Python tests in `tests/worker`.
 

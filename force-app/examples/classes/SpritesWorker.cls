@@ -4,7 +4,7 @@
  *
  * Do the setup one time, for example in Anonymous Apex:
  * `SpritesWorker.install('my-worker', new Map<String, Blob>{ 'report.py' => scriptBody });`
- * Run it again to add or change tasks. A new install restarts the worker. Jobs that run then fail.
+ * Run it again to add or change tasks. A new install restarts the worker. Jobs that run during the restart fail.
  *
  * Folders on the sprite (see the static resource SpritesWorkerScript):
  * `bin/worker.py`, `tasks/`, `inbox/`, `running/`, `done/`, and `jobs/<jobId>/`, all in `ROOT`.
@@ -25,6 +25,7 @@ public with sharing class SpritesWorker {
     /** @description `install` restarted a worker that ran. */
     public static final String INSTALL_RESTARTED = 'restarted';
     private static final String START_LOG_DURATION = '1s';
+    private static final String FOLDER_MODE = '777';
     private static final Pattern TASK_NAME = Pattern.compile('^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$');
 
     /**
@@ -74,15 +75,29 @@ public with sharing class SpritesWorker {
         for (String name : names) {
             writeFile(client, spriteName, ROOT + '/tasks/' + name, tasks.get(name));
         }
+        // The file system API and the service can use different Linux users. Both must read and write here.
+        client.files()
+            .changeMode(spriteName, new SpritesFileSystemModels.ChmodRequest(ROOT, FOLDER_MODE).withRecursive(true));
+
         SpritesServiceModels.ServiceRequest request = new SpritesServiceModels.ServiceRequest('python3')
             .withArgs(new List<String>{ ROOT + '/bin/worker.py', ROOT, '--max-parallel', String.valueOf(maxParallel) })
             .withDir(ROOT);
-        SpritesServiceModels.ServiceStartResult started = client.services()
-            .createService(spriteName, SERVICE_NAME, request, START_LOG_DURATION);
+        SpritesServiceModels.ServiceStartResult started;
+        try {
+            started = client.services().createService(spriteName, SERVICE_NAME, request, START_LOG_DURATION);
+        } catch (SpritesApiException e) {
+            if (e.statusCode != 409) {
+                throw e;
+            }
+            // The service runs another command, for example with another maxParallel. Stop it. Start the new one.
+            client.services().stopService(spriteName, SERVICE_NAME, null);
+            client.services().createService(spriteName, SERVICE_NAME, request, START_LOG_DURATION);
+            return INSTALL_RESTARTED;
+        }
         if (!started.alreadyRunning) {
             return INSTALL_STARTED;
         }
-        // The service runs the old script. A restart loads the new script.
+        // The service runs the same command with the old script. A restart loads the new script.
         client.services().restartService(spriteName, SERVICE_NAME, START_LOG_DURATION);
         return INSTALL_RESTARTED;
     }
