@@ -1,0 +1,13 @@
+GREEN: example classes added. Command: bash scripts/static-check.sh
+
+== Prettier
+Checking formatting...
+All matched files use Prettier code style!
+== apex-ls (semantic check)
+apex-ls: no issues
+== PMD
+[main] WARN net.sourceforge.pmd.cli - Progressbar rendering conflicts with reporting to STDOUT. No progressbar will be shown. Try running with argument -r <file> to output the report to a file instead.
+[PmdThread 3] WARN net.sourceforge.pmd.lang.apex.multifile.ApexMultifileAnalysis - Multifile analysis unavailable. Set PMD_APEX_ROOT_DIRECTORY to enable cross-file type resolution.
+[main] INFO net.sourceforge.pmd.cli - Found no violations.
+PMD: no issues at priority 1-3
+exit: 0

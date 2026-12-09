@@ -1,0 +1,113 @@
+@IsTest
+private class SpritesPipelineForecastExampleTest {
+    private static Account accountWithPipeline() {
+        Account a = new Account(Name = 'Acme');
+        insert a;
+        insert new List<Opportunity>{
+            new Opportunity(
+                AccountId = a.Id,
+                Name = 'Big, "Deal"',
+                StageName = 'Prospecting',
+                CloseDate = Date.newInstance(2027, 1, 31),
+                Amount = 1000,
+                Probability = 10
+            ),
+            new Opportunity(
+                AccountId = a.Id,
+                Name = 'Renewal',
+                StageName = 'Negotiation/Review',
+                CloseDate = Date.newInstance(2027, 2, 28),
+                Amount = 250.5,
+                Probability = 90
+            ),
+            new Opportunity(
+                AccountId = a.Id,
+                Name = 'Lost one',
+                StageName = 'Closed Lost',
+                CloseDate = Date.newInstance(2026, 6, 30),
+                Amount = 99
+            )
+        };
+        return a;
+    }
+
+    @IsTest
+    static void runUploadsCsvAndScriptAndStartsBackgroundJob() {
+        Account a = accountWithPipeline();
+        SpritesBackgroundOffloadJob.chainedForTest = new List<SpritesBackgroundOffloadJob>();
+        SpritesHttpMock mock = SpritesHttpMock.install()
+            .enqueue(404, '{"error":"sprite not found"}')
+            .enqueue(201, '{"id":"spr_1","name":"x"}')
+            .enqueue(200, '{"path":"/x","size":1}')
+            .enqueue(200, '{"path":"/x","size":1}')
+            .enqueue(200, '{"path":"/x","size":1}')
+            .enqueue(200, '{"type":"started","timestamp":1}\n', 'application/x-ndjson');
+        Test.startTest();
+        Id jobId = SpritesPipelineForecastExample.run(a.Id, 5000);
+        Test.stopTest();
+
+        Assert.isNotNull(jobId);
+        Assert.areEqual(6, mock.requests.size());
+        String csv;
+        String script;
+        for (HttpRequest req : mock.requests) {
+            if (req.getEndpoint().contains('%2Fopportunities.csv')) {
+                csv = req.getBodyAsBlob().toString();
+            }
+            if (req.getEndpoint().contains('%2Fforecast.py')) {
+                script = req.getBodyAsBlob().toString();
+            }
+        }
+        Assert.isTrue(csv.startsWith('name,stage,amount,probability,close_date\n'), csv);
+        Assert.isTrue(csv.contains('"Big, ""Deal""",Prospecting,1000.00,10,2027-01-31\n'), csv);
+        Assert.isTrue(csv.contains('Renewal,Negotiation/Review,250.50,90,2027-02-28\n'), csv);
+        Assert.isFalse(csv.contains('Lost one'), csv);
+        Assert.isTrue(script.contains('def main'), script);
+
+        Map<String, Object> started = (Map<String, Object>) JSON.deserializeUntyped(mock.lastRequest().getBody());
+        List<Object> args = (List<Object>) started.get('args');
+        Assert.areEqual(
+            new List<Object>{ 'python3', 'forecast.py', 'opportunities.csv', 'forecast.json', '5000' },
+            new List<Object>{ args[1], args[2], args[3], args[4], args[5] }
+        );
+        Assert.areEqual(1, SpritesBackgroundOffloadJob.chainedForTest.size());
+        SpritesOffloadSpec spec = SpritesBackgroundOffloadJob.chainedForTest[0].spec;
+        Assert.areEqual(String.valueOf(a.Id), spec.context.get(SpritesSaveAsFileHandler.CONTEXT_RECORD_ID));
+        Assert.isTrue(spec.jobId.startsWith('forecast-'), spec.jobId);
+    }
+
+    @IsTest
+    static void noOpenPipelineThrows() {
+        Account a = new Account(Name = 'Empty');
+        insert a;
+        try {
+            SpritesPipelineForecastExample.run(a.Id, 1000);
+            Assert.fail('Expected SpritesException');
+        } catch (SpritesException e) {
+            Assert.isTrue(e.getMessage().contains('no open opportunities'), e.getMessage());
+        }
+    }
+
+    @IsTest
+    static void simulationCountIsChecked() {
+        for (Integer bad : new List<Integer>{ null, 0, 1000001 }) {
+            try {
+                SpritesPipelineForecastExample.run(null, bad);
+                Assert.fail('Expected SpritesException for ' + bad);
+            } catch (SpritesException e) {
+                Assert.isTrue(e.getMessage().contains('simulations'), e.getMessage());
+            }
+        }
+    }
+
+    @IsTest
+    static void workSizeIsLimited() {
+        SpritesPipelineForecastExample.checkWorkSize(500, 1000000);
+        try {
+            SpritesPipelineForecastExample.checkWorkSize(501, 1000000);
+            Assert.fail('Expected SpritesException');
+        } catch (SpritesException e) {
+            Assert.isTrue(e.getMessage().contains('simulations'), e.getMessage());
+        }
+    }
+}

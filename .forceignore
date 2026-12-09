@@ -2,3 +2,4 @@ package.xml
 **/jsconfig.json
 **/.eslintrc.json
 **/__tests__/**
+**/README.md
