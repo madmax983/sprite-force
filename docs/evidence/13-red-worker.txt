@@ -1,0 +1,67 @@
+RED: worker sprite tests, written before the code.
+
+Command: python3 -m unittest discover -s tests/worker -v
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (errors=1)
+
+Command: bash scripts/static-check.sh
+== Prettier
+Checking formatting...
+All matched files use Prettier code style!
+== apex-ls (semantic check)
+/home/user/sprite-force/force-app/examples/classes/SpritesBackgroundOffloadJobTest.cls
+Missing: line 284:12 to 286:13: No matching method found for 'isTemporary' on 'SpritesOffloadSteps' taking arguments 'SpritesException'
+Missing: line 288 at 23-109: No matching method found for 'isTemporary' on 'SpritesOffloadSteps' taking arguments 'SpritesException'
+/home/user/sprite-force/force-app/examples/classes/SpritesOffloadSpecTest.cls
+Missing: line 88 at 35-78: No matching method found for 'withWorkRoot' on 'SpritesOffloadSpec' taking arguments 'System.String'
+Missing: line 93 at 27-51: No matching method found for 'withWorkRoot' on 'SpritesOffloadSpec' taking arguments 'System.String'
+/home/user/sprite-force/force-app/examples/classes/SpritesPipelineForecastExampleTest.cls
+Missing: line 122 at 25-81: No matching method found for 'installWorker' on 'SpritesPipelineForecastExample' taking arguments 'System.String'
+missing-variable-or-type: line 125 at 24-37: No variable or type found for 'SpritesWorker' on 'SpritesPipelineForecastExampleTest'
+missing-variable-or-type: line 134 at 8-24: No variable or type found for 'SpritesWorkerJob' on 'SpritesPipelineForecastExampleTest'
+missing-type: line 134 at 46-68: No type declaration found for 'List<SpritesWorkerJob>'
+Missing: line 143 at 19-85: No matching method found for 'runOnWorker' on 'SpritesPipelineForecastExample' taking arguments 'System.Id, System.Integer, System.String'
+missing-variable-or-type: line 157 at 37-53: No variable or type found for 'SpritesWorkerJob' on 'SpritesPipelineForecastExampleTest'
+/home/user/sprite-force/force-app/examples/classes/SpritesWorkerJobTest.cls
+missing-variable-or-type: line 53 at 8-24: No variable or type found for 'SpritesWorkerJob' on 'SpritesWorkerJobTest'
+missing-type: line 53 at 46-68: No type declaration found for 'List<SpritesWorkerJob>'
+missing-variable-or-type: line 62 at 19-35: No variable or type found for 'SpritesWorkerJob' on 'SpritesWorkerJobTest'
+missing-variable-or-type: line 101 at 27-43: No variable or type found for 'SpritesWorkerJob' on 'SpritesWorkerJobTest'
+missing-variable-or-type: line 102 at 27-43: No variable or type found for 'SpritesWorkerJob' on 'SpritesWorkerJobTest'
+missing-variable-or-type: line 103 at 27-43: No variable or type found for 'SpritesWorkerJob' on 'SpritesWorkerJobTest'
+missing-type: line 114 at 25-74: No type declaration found for 'SpritesWorkerJob'
+missing-type: line 114 at 36-52: No type declaration found for 'SpritesWorkerJob'
+missing-type: line 128 at 25-77: No type declaration found for 'SpritesWorkerJob'
+missing-type: line 128 at 36-52: No type declaration found for 'SpritesWorkerJob'
+missing-type: line 146 at 25-77: No type declaration found for 'SpritesWorkerJob'
+missing-type: line 146 at 36-52: No type declaration found for 'SpritesWorkerJob'
+missing-type: line 171 at 12-28: No type declaration found for 'SpritesWorkerJob'
+missing-type: line 192 at 12-28: No type declaration found for 'SpritesWorkerJob'
+missing-type: line 208 at 25-77: No type declaration found for 'SpritesWorkerJob'
+missing-type: line 208 at 36-52: No type declaration found for 'SpritesWorkerJob'
+missing-type: line 220 at 25-77: No type declaration found for 'SpritesWorkerJob'
+missing-type: line 220 at 36-52: No type declaration found for 'SpritesWorkerJob'
+missing-type: line 229 at 12-28: No type declaration found for 'SpritesWorkerJob'
+missing-type: line 250 at 20-36: No type declaration found for 'SpritesWorkerJob'
+missing-type: line 261 at 12-28: No type declaration found for 'SpritesWorkerJob'
+missing-variable-or-type: line 267 at 28-44: No variable or type found for 'SpritesWorkerJob' on 'SpritesWorkerJobTest'
+missing-variable-or-type: line 268 at 29-45: No variable or type found for 'SpritesWorkerJob' on 'SpritesWorkerJobTest'
+missing-variable-or-type: line 269 at 32-48: No variable or type found for 'SpritesWorkerJob' on 'SpritesWorkerJobTest'
+/home/user/sprite-force/force-app/examples/classes/SpritesWorkerTest.cls
+missing-variable-or-type: line 19 at 25-38: No variable or type found for 'SpritesWorker' on 'SpritesWorkerTest'
+missing-variable-or-type: line 22 at 24-37: No variable or type found for 'SpritesWorker' on 'SpritesWorkerTest'
+missing-variable-or-type: line 63 at 25-38: No variable or type found for 'SpritesWorker' on 'SpritesWorkerTest'
+missing-variable-or-type: line 66 at 24-37: No variable or type found for 'SpritesWorker' on 'SpritesWorkerTest'
+missing-variable-or-type: line 89 at 16-29: No variable or type found for 'SpritesWorker' on 'SpritesWorkerTest'
+missing-variable-or-type: line 96 at 12-25: No variable or type found for 'SpritesWorker' on 'SpritesWorkerTest'
+missing-variable-or-type: line 102 at 12-25: No variable or type found for 'SpritesWorker' on 'SpritesWorkerTest'
+missing-variable-or-type: line 113 at 12-25: No variable or type found for 'SpritesWorker' on 'SpritesWorkerTest'
+missing-variable-or-type: line 117 at 16-29: No variable or type found for 'SpritesWorker' on 'SpritesWorkerTest'
+missing-variable-or-type: line 133 at 22-35: No variable or type found for 'SpritesWorker' on 'SpritesWorkerTest'
+missing-variable-or-type: line 134 at 23-36: No variable or type found for 'SpritesWorker' on 'SpritesWorkerTest'
+missing-variable-or-type: line 135 at 23-36: No variable or type found for 'SpritesWorker' on 'SpritesWorkerTest'
+missing-variable-or-type: line 147 at 12-25: No variable or type found for 'SpritesWorker' on 'SpritesWorkerTest'
+apex-ls: issues found

@@ -7,6 +7,8 @@
  *
  * Usage (Anonymous Apex):
  * `Id asyncJobId = SpritesPipelineForecastExample.run(accountId, 200000);`
+ * With a worker sprite: call `installWorker('my-worker')` one time, then
+ * `SpritesPipelineForecastExample.runOnWorker(accountId, 200000, 'my-worker');`
  */
 public with sharing class SpritesPipelineForecastExample {
     /** @description Static resource that holds the Python script. */
@@ -20,7 +22,8 @@ public with sharing class SpritesPipelineForecastExample {
     private static final String OUTPUT_FILE = 'forecast.json';
 
     /**
-     * @description Starts the forecast job.
+     * @description Starts the forecast job. The job uses a new sprite and a new service, and deletes the sprite at
+     * the end.
      * @param accountId The account. The job reads its open opportunities and saves the result on it.
      * @param simulations Simulation runs. 1 to 1000000.
      * @return The ID of the first Queueable job.
@@ -28,6 +31,45 @@ public with sharing class SpritesPipelineForecastExample {
      * account has no open opportunities.
      */
     public static Id run(Id accountId, Integer simulations) {
+        SpritesOffloadSpec spec = newSpec(
+                accountId,
+                simulations,
+                new List<String>{ 'python3', SCRIPT_FILE, CSV_FILE, OUTPUT_FILE, String.valueOf(simulations) }
+            )
+            .withInput(SCRIPT_FILE, scriptBody());
+        return SpritesBackgroundOffloadJob.start(spec);
+    }
+
+    /**
+     * @description Installs the forecast script as the task `forecast.py` on a worker sprite. Do this one time
+     * before `runOnWorker`.
+     * @param workerSprite Sprite name. The method creates the sprite if it does not exist.
+     * @return `SpritesWorker.INSTALL_STARTED` or `SpritesWorker.INSTALL_RESTARTED`.
+     */
+    public static String installWorker(String workerSprite) {
+        return SpritesWorker.install(workerSprite, new Map<String, Blob>{ SCRIPT_FILE => scriptBody() });
+    }
+
+    /**
+     * @description Starts the forecast on a worker sprite. The worker already has the script, so the job sends
+     * only the CSV file.
+     * @param accountId The account. The job reads its open opportunities and saves the result on it.
+     * @param simulations Simulation runs. 1 to 1000000.
+     * @param workerSprite Name of the worker sprite.
+     * @return The ID of the first Queueable job.
+     * @throws SpritesException If an argument is not valid, or the account has no open opportunities.
+     */
+    public static Id runOnWorker(Id accountId, Integer simulations, String workerSprite) {
+        SpritesOffloadSpec spec = newSpec(
+                accountId,
+                simulations,
+                new List<String>{ SCRIPT_FILE, CSV_FILE, OUTPUT_FILE, String.valueOf(simulations) }
+            )
+            .withSprite(workerSprite);
+        return SpritesWorkerJob.start(spec);
+    }
+
+    private static SpritesOffloadSpec newSpec(Id accountId, Integer simulations, List<String> command) {
         if (simulations == null || simulations < 1 || simulations > MAX_SIMULATIONS) {
             throw new SpritesException('Sprites: simulations must be 1 to ' + MAX_SIMULATIONS + '.');
         }
@@ -43,21 +85,16 @@ public with sharing class SpritesPipelineForecastExample {
             throw new SpritesException('Sprites: the account has no open opportunities.');
         }
         checkWorkSize(pipeline.size(), simulations);
-        StaticResource script = [SELECT Body FROM StaticResource WHERE Name = :SCRIPT_RESOURCE WITH USER_MODE LIMIT 1];
-
         String jobId = 'forecast-' + EncodingUtil.convertToHex(Crypto.generateAesKey(128)).left(12);
-        SpritesOffloadSpec spec = new SpritesOffloadSpec(
-                jobId,
-                new List<String>{ 'python3', SCRIPT_FILE, CSV_FILE, OUTPUT_FILE, String.valueOf(simulations) },
-                OUTPUT_FILE,
-                SpritesSaveAsFileHandler.class.getName()
-            )
+        return new SpritesOffloadSpec(jobId, command, OUTPUT_FILE, SpritesSaveAsFileHandler.class.getName())
             .withInput(CSV_FILE, Blob.valueOf(toCsv(pipeline)))
-            .withInput(SCRIPT_FILE, script.Body)
             .withContext(SpritesSaveAsFileHandler.CONTEXT_RECORD_ID, accountId)
             .withContext(SpritesSaveAsFileHandler.CONTEXT_TITLE, 'Pipeline forecast')
             .withPolling(1, 30);
-        return SpritesBackgroundOffloadJob.start(spec);
+    }
+
+    private static Blob scriptBody() {
+        return [SELECT Body FROM StaticResource WHERE Name = :SCRIPT_RESOURCE WITH USER_MODE LIMIT 1].Body;
     }
 
     @TestVisible

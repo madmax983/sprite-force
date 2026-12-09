@@ -125,7 +125,7 @@ The client does not retry. Apex cannot wait between callouts. To retry, use a Qu
 
 ## Examples
 
-[force-app/examples](force-app/examples/README.md) shows how to send heavy work to a sprite. A quick job runs a command with `exec`. A background job starts a service and polls until it ends. A full example runs a Monte Carlo forecast of the pipeline of an account. The examples deploy with `force-app`. You can leave them out with `.forceignore`.
+[force-app/examples](force-app/examples/README.md) shows how to send heavy work to a sprite. A quick job runs a command with `exec`. A background job starts a service and polls until it ends. A worker job sends jobs to a service that stays on a sprite and runs only the tasks that you installed. A full example runs a Monte Carlo forecast of the pipeline of an account. The examples deploy with `force-app`. You can leave them out with `.forceignore`.
 
 ## Test Your Code
 
@@ -152,7 +152,7 @@ npm ci
 npm run check
 ```
 
-The check runs Prettier, the apex-ls semantic check, and PMD.
+The check runs Prettier, the apex-ls semantic check, PMD, and the Python tests of the worker script. It needs Python 3.9 or later.
 
 To make the operation trace, run this command:
 

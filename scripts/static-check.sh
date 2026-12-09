@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the static gates: Prettier, apex-ls semantic check, PMD.
+# Runs the static gates: Prettier, apex-ls semantic check, PMD, and the worker script tests.
 # Needs Java 17+, Node 18+, and Maven (one time, to get the jars).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -25,3 +25,6 @@ java -cp "tools/lib/*" net.sourceforge.pmd.cli.PmdCli check \
     -d force-app -R tools/pmd-ruleset.xml -f text --no-cache --minimum-priority 3 \
     2>&1 | { grep -v '^Picked up' || true; }
 echo "PMD: no issues at priority 1-3"
+
+echo "== Worker script tests (Python)"
+python3 -m unittest discover -s tests/worker

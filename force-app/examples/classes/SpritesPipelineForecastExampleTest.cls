@@ -110,4 +110,53 @@ private class SpritesPipelineForecastExampleTest {
             Assert.isTrue(e.getMessage().contains('simulations'), e.getMessage());
         }
     }
+
+    @IsTest
+    static void installWorkerInstallsTheForecastTask() {
+        SpritesHttpMock mock = SpritesHttpMock.install()
+            .enqueue(200, '{"id":"spr_1","name":"worker-1"}')
+            .enqueue(200, '{"path":"/x","size":1}')
+            .enqueue(200, '{"path":"/x","size":1}')
+            .enqueue(200, '{"type":"started","timestamp":1}\n', 'application/x-ndjson');
+        Test.startTest();
+        String outcome = SpritesPipelineForecastExample.installWorker('worker-1');
+        Test.stopTest();
+
+        Assert.areEqual(SpritesWorker.INSTALL_STARTED, outcome);
+        HttpRequest task = mock.requests[2];
+        Assert.isTrue(task.getEndpoint().contains('%2Ftasks%2Fforecast.py'), task.getEndpoint());
+        Assert.isTrue(task.getBodyAsBlob().toString().contains('def main'));
+    }
+
+    @IsTest
+    static void runOnWorkerSendsOnlyTheCsvAndStartsAWorkerJob() {
+        Account a = accountWithPipeline();
+        SpritesWorkerJob.chainedForTest = new List<SpritesWorkerJob>();
+        SpritesHttpMock mock = SpritesHttpMock.install()
+            .enqueue(200, '{"name":"salesforce-worker","cmd":"python3","state":{"status":"running"}}')
+            .enqueue(404, '{"error":"not found"}')
+            .enqueue(404, '{"error":"not found"}')
+            .enqueue(200, '{"path":"/x","size":1}')
+            .enqueue(200, '{"path":"/x","size":1}')
+            .enqueue(200, '{"source":"/a","dest":"/b"}');
+        Test.startTest();
+        Id jobId = SpritesPipelineForecastExample.runOnWorker(a.Id, 5000, 'worker-1');
+        Test.stopTest();
+
+        Assert.isNotNull(jobId);
+        Assert.areEqual(6, mock.requests.size());
+        Assert.isTrue(mock.requests[3].getEndpoint().contains('%2Fopportunities.csv'), mock.requests[3].getEndpoint());
+        Map<String, Object> manifest = (Map<String, Object>) JSON.deserializeUntyped(
+            mock.requests[4].getBodyAsBlob().toString()
+        );
+        Assert.areEqual('forecast.py', manifest.get('task'));
+        Assert.areEqual(
+            new List<Object>{ 'opportunities.csv', 'forecast.json', '5000' },
+            (List<Object>) manifest.get('args')
+        );
+        SpritesOffloadSpec chained = SpritesWorkerJob.chainedForTest[0].spec;
+        Assert.areEqual('worker-1', chained.getSpriteName());
+        Assert.isFalse(chained.deleteSprite);
+        Assert.areEqual(String.valueOf(a.Id), chained.context.get(SpritesSaveAsFileHandler.CONTEXT_RECORD_ID));
+    }
 }

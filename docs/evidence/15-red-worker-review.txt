@@ -1,0 +1,18 @@
+Review round for the worker sprite.
+
+RED (Python): new regression tests before the worker fixes.
+Command: python3 -m unittest discover -s tests/worker
+ERROR: test_prune_ignores_files_that_go_away (test_worker.WorkerTest.test_prune_ignores_files_that_go_away)
+ERROR: test_restart_stops_tasks_of_the_old_worker (test_worker.WorkerTest.test_restart_stops_tasks_of_the_old_worker)
+ERROR: test_start_error_gives_a_failed_result (test_worker.WorkerTest.test_start_error_gives_a_failed_result)
+FAIL: test_bad_deadline_is_rejected (test_worker.WorkerTest.test_bad_deadline_is_rejected)
+FAIL: test_deadline_shortens_the_timeout (test_worker.WorkerTest.test_deadline_shortens_the_timeout)
+FAIL: test_duplicate_job_id_waits_for_the_first_job (test_worker.WorkerTest.test_duplicate_job_id_waits_for_the_first_job)
+FAIL: test_expired_job_is_rejected (test_worker.WorkerTest.test_expired_job_is_rejected)
+FAIL: test_normal_exit_stops_background_children (test_worker.WorkerTest.test_normal_exit_stops_background_children)
+FAIL: test_prune_removes_old_job_folders_without_a_result (test_worker.WorkerTest.test_prune_removes_old_job_folders_without_a_result)
+FAIL: test_queue_folders_are_writable_for_all_users (test_worker.WorkerTest.test_queue_folders_are_writable_for_all_users)
+Ran 26 tests in 42.335s
+FAILED (failures=7, errors=3)
+
+RED (Apex): the changed Apex tests compile with the old code, so apex-ls cannot show them failing. They assert new requests (chmod, stop after 409, inbox delete) and the new deadline field. They run in an org.

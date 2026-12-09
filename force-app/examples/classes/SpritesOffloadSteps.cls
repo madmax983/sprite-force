@@ -6,6 +6,7 @@ public with sharing class SpritesOffloadSteps {
     /** @description Label on each sprite that a job creates. */
     public static final String SPRITE_LABEL = 'salesforce-offload';
     private static final Integer MAX_ERROR_TEXT = 2000;
+    private static final String CALLOUT_FAILED = 'Sprites: callout failed';
 
     /**
      * @description Gets the sprite. Creates it if it does not exist. If the sprite exists, deletes the old job
@@ -14,27 +15,31 @@ public with sharing class SpritesOffloadSteps {
      * @param spec The job settings.
      */
     public static void prepareSprite(SpritesClient client, SpritesOffloadSpec spec) {
+        if (!getOrCreateSprite(client, spec.getSpriteName())) {
+            deleteFolderIfExists(client, spec.getSpriteName(), spec.getWorkDir());
+        }
+    }
+
+    /**
+     * @description Gets the sprite. Creates it with the label `SPRITE_LABEL` if it does not exist.
+     * @param client The client.
+     * @param spriteName Sprite name.
+     * @return True if the method created the sprite.
+     */
+    public static Boolean getOrCreateSprite(SpritesClient client, String spriteName) {
         try {
-            client.sprites().getSprite(spec.getSpriteName());
+            client.sprites().getSprite(spriteName);
+            return false;
         } catch (SpritesApiException e) {
             if (e.statusCode != 404) {
                 throw e;
             }
-            client.sprites()
-                .createSprite(
-                    new SpritesSpriteModels.CreateSpriteRequest(spec.getSpriteName())
-                        .withLabels(new List<String>{ SPRITE_LABEL })
-                );
-            return;
         }
-        try {
-            deleteWorkDir(client, spec);
-        } catch (SpritesApiException e) {
-            // 404: the folder does not exist. This is the usual case.
-            if (e.statusCode != 404) {
-                throw e;
-            }
-        }
+        client.sprites()
+            .createSprite(
+                new SpritesSpriteModels.CreateSpriteRequest(spriteName).withLabels(new List<String>{ SPRITE_LABEL })
+            );
+        return true;
     }
 
     /**
@@ -108,6 +113,52 @@ public with sharing class SpritesOffloadSteps {
                 spec.getSpriteName(),
                 new SpritesFileSystemModels.DeleteFileRequest(spec.getWorkDir()).withRecursive(true)
             );
+    }
+
+    /**
+     * @description Deletes a folder and its content. A folder that does not exist is not an error.
+     * @param client The client.
+     * @param spriteName Sprite name.
+     * @param path Absolute path.
+     */
+    public static void deleteFolderIfExists(SpritesClient client, String spriteName, String path) {
+        deleteIfExists(client, spriteName, new SpritesFileSystemModels.DeleteFileRequest(path).withRecursive(true));
+    }
+
+    /**
+     * @description Deletes a file. A file that does not exist is not an error.
+     * @param client The client.
+     * @param spriteName Sprite name.
+     * @param path Absolute path.
+     */
+    public static void deleteFileIfExists(SpritesClient client, String spriteName, String path) {
+        deleteIfExists(client, spriteName, new SpritesFileSystemModels.DeleteFileRequest(path));
+    }
+
+    private static void deleteIfExists(
+        SpritesClient client,
+        String spriteName,
+        SpritesFileSystemModels.DeleteFileRequest request
+    ) {
+        try {
+            client.files().deleteFile(spriteName, request);
+        } catch (SpritesApiException e) {
+            if (e.statusCode != 404) {
+                throw e;
+            }
+        }
+    }
+
+    /**
+     * @description Tells if an error can clear by itself: a callout failure, or an API status that is retryable.
+     * @param e The error.
+     * @return True if a later poll can try again.
+     */
+    public static Boolean isTemporary(SpritesException e) {
+        if (e instanceof SpritesApiException) {
+            return ((SpritesApiException) e).isRetryable();
+        }
+        return e.getMessage() != null && e.getMessage().startsWith(CALLOUT_FAILED);
     }
 
     /**
