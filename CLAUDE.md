@@ -28,7 +28,7 @@ npm run check
 python3 scripts/trace-operations.py
 ```
 
-`npm run check` runs Prettier, apex-ls, and PMD. The first run downloads jars to `tools/lib` with Maven.
+`npm run check` runs Prettier, apex-ls, PMD, and the Python tests of the worker script (`tests/worker`). The first run downloads jars to `tools/lib` with Maven.
 
 ## Layout
 
@@ -39,6 +39,7 @@ python3 scripts/trace-operations.py
 - `docs/adr/`: decisions.
 - `docs/evidence/`: RED and GREEN logs of the static gates.
 - `scripts/`: static checks, operation trace, coverage gate.
+- `tests/worker`: Python tests of the worker script (static resource `SpritesWorkerScript`).
 - `tools/`: PMD rules and the Maven file for the check tools.
 
 ## Runtime Tests

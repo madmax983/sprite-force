@@ -12,7 +12,7 @@ Status values:
 
 | Gate | Command | Result | Log |
 | --- | --- | --- | --- |
-| Prettier, apex-ls, PMD | `bash scripts/static-check.sh` | Pass. 0 issues. | [12-green-examples-review.txt](evidence/12-green-examples-review.txt) |
+| Prettier, apex-ls, PMD, worker tests | `bash scripts/static-check.sh` | Pass. 0 issues. | [14-green-worker.txt](evidence/14-green-worker.txt) |
 | Operation trace | `python3 scripts/trace-operations.py` | 52 operations, 0 errors. | [operations.md](operations.md) |
 | Apex tests and coverage | CI job `org-tests` | Not run. The secret `SF_AUTH_URL` does not exist. | — |
 
@@ -47,6 +47,8 @@ The RED logs show the gates failing before each change: [01](evidence/01-red-cor
 | AC-23 | Request models hide secrets in `toString()` | Met (static) | `SpritesConnectorModels.cls:200`, `:254`, `:306`, `:532`; `SpritesExecModels.cls:81`; `SpritesServiceModels.cls:111`, `:194`. Tests: `SpritesConnectorApiTest.createApiKeyConnector`, `createCustomApiConnector`, `testCustomApiConnectorAllFields`, `completeOAuthConnector`; `SpritesExecApiTest.execRequestToStringHidesSecrets`; `SpritesServiceApiTest.serviceModelsToStringHideEnv`. |
 | AC-24 | Quick offload example | Met (static) | `SpritesQuickOffloadJob`, `SpritesOffloadSpec`, `SpritesOffloadSteps`, `SpritesSaveAsFileHandler` in `force-app/examples/classes`. Tests: `SpritesQuickOffloadJobTest` (happy path with all 6 requests asserted, non-zero exit, named sprite kept, API error with cleanup warning, spec check), `SpritesOffloadSpecTest` (named sprite is kept, reserved names, paths, polling), `SpritesSaveAsFileHandlerTest`, `SpritesOffloadFinalizerTest` (cleanup and `onFailure` after an uncaught error). RED and GREEN logs: [09](evidence/09-red-examples.txt), [10](evidence/10-green-examples.txt), [11](evidence/11-red-examples-review.txt), [12](evidence/12-green-examples-review.txt). |
 | AC-25 | Background offload example and forecast | Met (static) | `SpritesBackgroundOffloadJob`, `SpritesPipelineForecastExample`, static resource `SpritesForecastScript`. Tests: `SpritesBackgroundOffloadJobTest` (submit with old folder delete, service already runs, not done, real enqueue with delay, done, exit code, stderr tail with `Range`, timeout, failed service, retryable and callout errors, other errors not retried, kept sprite), `SpritesPipelineForecastExampleTest` (CSV, arguments, no pipeline, bad count, work size limit). The Python script ran locally with 200000 simulations. Design: [ADR 0005](adr/0005-workload-offload.md). |
+| AC-26 | Worker sprite setup and worker script | Met | Worker: static resource `SpritesWorkerScript`. Python tests `tests/worker/test_worker.py` (13 tests: success, failure with stderr, unknown task, path traversal, bad job file, bad file name, temporary file, timeout, restart, parallel limit, prune, missing job folder, usage). They run in the static gate. An end-to-end run of the worker process with the forecast task passed, and SIGTERM marked the running job as failed. Setup: `SpritesWorker`. Tests: `SpritesWorkerTest` (install with all requests asserted, restart of a running worker, argument checks, task names, status). Design: [ADR 0006](adr/0006-worker-sprite.md). |
+| AC-27 | Worker job | Met (static) | `SpritesWorkerJob`. Tests: `SpritesWorkerJobTest` (submit with all 6 requests asserted, worker not running, no result yet, success, failure, rejected job, last poll, retryable error, real enqueue, spec checks, job folder, timeout). Forecast: `SpritesPipelineForecastExampleTest.installWorkerInstallsTheForecastTask`, `runOnWorkerSendsOnlyTheCsvAndStartsAWorkerJob`. RED and GREEN logs: [13](evidence/13-red-worker.txt), [14](evidence/14-green-worker.txt). |
 
 ## Area Coverage
 
@@ -101,5 +103,7 @@ These example behaviors also need an org run:
 - `System.enqueueJob(job, AsyncOptions)` with a delay works in a chained job and in a test.
 - A finalizer can make callouts, and a test class can implement `FinalizerContext`.
 - A sprite does not suspend while a service runs.
+- The file system API and a service use the same Linux user, so the worker can move the files that Salesforce writes.
+- A test can query the static resource `SpritesWorkerScript`.
 
 To run the tests, add the repository secret `SF_AUTH_URL` (a Dev Hub SFDX auth URL). Then run CI again.

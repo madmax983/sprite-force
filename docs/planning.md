@@ -100,7 +100,7 @@ flowchart LR
     Http --> Callout((Http.send))
 ```
 
-ADRs: [0001 structure](adr/0001-client-structure.md), [0002 auth](adr/0002-authentication.md), [0003 exec decode](adr/0003-exec-output-decoding.md), [0004 streams and errors](adr/0004-streams-and-errors.md), [0005 workload offload](adr/0005-workload-offload.md).
+ADRs: [0001 structure](adr/0001-client-structure.md), [0002 auth](adr/0002-authentication.md), [0003 exec decode](adr/0003-exec-output-decoding.md), [0004 streams and errors](adr/0004-streams-and-errors.md), [0005 workload offload](adr/0005-workload-offload.md), [0006 worker sprite](adr/0006-worker-sprite.md).
 
 ## 5. Acceptance Criteria
 
@@ -131,6 +131,8 @@ ADRs: [0001 structure](adr/0001-client-structure.md), [0002 auth](adr/0002-authe
 | AC-23 | Request models that hold secrets (API key, tokens, OAuth code) hide them in `toString()`. |
 | AC-24 | Example: a quick offload job uploads inputs, runs a command with `exec`, reads the output, cleans up, and calls a handler. |
 | AC-25 | Example: a background offload job starts a service, polls for a marker file, handles exit codes, timeouts, and temporary errors, cleans up, and calls a handler. A full example forecasts the pipeline of an account. |
+| AC-26 | Example: a worker script runs as a service on a sprite. It takes jobs from a folder queue, runs only installed tasks, stops a task after its timeout, and writes a result. `SpritesWorker` installs or updates it. |
+| AC-27 | Example: `SpritesWorkerJob` sends a job to the worker, polls for the result, reads the output, cleans up, and calls a handler. The forecast example can run on a worker. |
 
 ## 6. Test Strategy
 

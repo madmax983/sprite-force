@@ -84,6 +84,17 @@ private class SpritesOffloadSpecTest {
     }
 
     @IsTest
+    static void workRoot() {
+        SpritesOffloadSpec value = spec().withWorkRoot('/var/tmp/worker/jobs');
+        value.validate();
+        Assert.areEqual('/var/tmp/worker/jobs/job-1', value.getWorkDir());
+        Assert.areEqual(SpritesOffloadSpec.WORK_ROOT + '/job-1', spec().getWorkDir());
+        for (String bad : new List<String>{ null, '', 'relative/dir', '/var/../etc', '/var/tmp/' }) {
+            assertRejected(spec().withWorkRoot(bad), 'workRoot');
+        }
+    }
+
+    @IsTest
     static void rejectsBadHandler() {
         assertRejected(new SpritesOffloadSpec('job-1', new List<String>{ 'ls' }, 'out.txt', null), 'handlerClass');
         assertRejected(

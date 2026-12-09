@@ -15,17 +15,24 @@ Use a sprite when the work is too large for Apex limits: CPU time, heap, or a li
 | `SpritesOffloadSteps` | Shared steps: get or create the sprite, upload, read, clean up, call the handler. |
 | `SpritesOffloadFinalizer` | Cleans up and calls `onFailure` when a job stops with an error that it cannot catch. |
 | `SpritesSaveAsFileHandler` | Handler. Saves the output (or the error) as a File on a record. |
+| `SpritesWorker` | Sets up a worker sprite: a service that stays on the sprite and runs jobs from a folder queue. |
+| `SpritesWorkerJob` | Queueable chain. Sends a job to the worker and polls for the result. |
 | `SpritesPipelineForecastExample` | Full example. Runs a Monte Carlo forecast of the open opportunities of an account. |
 | `SpritesForecastScript` | Static resource. The Python script for the forecast. It uses only the standard library. |
+| `SpritesWorkerScript` | Static resource. The Python worker. It uses only the standard library. |
 
 ## Choose a Job
 
-| | Quick job | Background job |
-| --- | --- | --- |
-| Run time | Less than about 80 seconds | Minutes or hours (`pollMinutes` × `maxPolls`) |
-| API | `execCommand` | `createService`, then `listFiles` to poll |
-| Apex jobs | 1 | 1 + one for each poll |
-| Limit | The 120 s total callout time for each transaction | The depth of the Queueable chain in your org |
+| | Quick job | Background job | Worker job |
+| --- | --- | --- | --- |
+| Run time | Less than about 80 seconds | Minutes or hours (`pollMinutes` × `maxPolls`) | Minutes or hours (`pollMinutes` × `maxPolls`) |
+| Sprite | New for each job, or yours | New for each job, or yours | Your worker sprite. Set up one time. |
+| What runs | Any command | Any command | Only the tasks that you installed |
+| Callouts for each job | About 6 | About 8, plus 2 for each poll | About 9, plus 1 for each poll |
+| Apex jobs | 1 | 1 + one for each poll | 1 + one for each poll |
+| Limit | The 120 s total callout time for each transaction | The depth of the Queueable chain in your org | The depth of the Queueable chain in your org |
+
+Use the worker job when you send many jobs of the same kind. The sprite, the service, and the scripts are already there. A job sends only its data.
 
 ## How the Background Job Works
 
@@ -56,6 +63,73 @@ sequenceDiagram
 6. The job cleans up. Then it calls the handler. The handler runs last, because Apex does not allow a callout after DML.
 7. If a job stops with an error that it cannot catch (for example a limit error), `SpritesOffloadFinalizer` cleans up and calls `onFailure`.
 
+## How the Worker Job Works
+
+```mermaid
+sequenceDiagram
+    participant SF as Salesforce (SpritesWorkerJob)
+    participant API as Sprites API
+    participant W as Worker service on the sprite
+    Note over W: Set up one time with SpritesWorker.install
+    SF->>API: getService(salesforce-worker): is it running?
+    SF->>API: writeFile(jobs/<id>/inputs)
+    SF->>API: writeFile(inbox/.<id>.json.tmp), renameFile to inbox/<id>.json
+    W->>W: Claim inbox/<id>.json (rename to running/)
+    W->>W: Run tasks/<task> in jobs/<id>
+    W->>W: Write done/<id>.json
+    loop Every pollMinutes, up to maxPolls
+        SF->>API: readFile(done/<id>.json)
+        API-->>SF: 404 (not yet) or the result
+    end
+    SF->>API: readFile(jobs/<id>/output)
+    SF->>API: deleteFile(jobs/<id>), deleteFile(done/<id>.json)
+    SF->>SF: handler.onComplete or onFailure
+```
+
+Folders in `/var/tmp/salesforce-worker` on the sprite:
+
+| Folder | Content |
+| --- | --- |
+| `bin/worker.py` | The worker script. |
+| `tasks/` | The task scripts. The worker runs only these. `.py` runs with `python3`, `.sh` with `sh`. |
+| `inbox/` | New job files. The worker ignores names that start with `.`. |
+| `running/` | Job files of the jobs that run now. |
+| `done/` | Result files. The worker deletes results after 7 days. |
+| `jobs/<id>/` | Input and output files of a job. The task runs in this folder. |
+
+The job file is `{"id", "task", "args", "timeoutSeconds"}`. The result file is `{"id", "task", "status", "exitCode", "error", "stderrTail", "startedAt", "finishedAt", "seconds"}`. The status is `succeeded`, `failed`, `timed_out`, or `rejected`.
+
+Rules of the worker:
+
+- It runs at most `maxParallel` jobs at the same time (default 2). Other jobs wait in `inbox/`.
+- It stops a task after `timeoutSeconds`. The job sends a timeout that ends 30 seconds before its last poll.
+- If the worker restarts, the jobs that ran fail with "The worker restarted during the job." The worker does not run them again, because a task can have side effects.
+- It rejects a job if the task is not installed, or if the job file is not valid.
+
+Set up a worker (Anonymous Apex, one time):
+
+```apex
+SpritesWorker.install('report-worker', new Map<String, Blob>{
+    'render.py' => [SELECT Body FROM StaticResource WHERE Name = 'MyRenderScript'].Body
+});
+```
+
+Run `install` again to add or change tasks. If the worker runs, `install` restarts it, and jobs that run then fail.
+
+Send a job. `command[0]` is the task name. The other items are its arguments:
+
+```apex
+SpritesOffloadSpec spec = new SpritesOffloadSpec(
+        'render-43',
+        new List<String>{ 'render.py', 'data.json', 'report.pdf' },
+        'report.pdf',
+        'MyReportHandler')
+    .withSprite('report-worker')
+    .withInput('data.json', Blob.valueOf(JSON.serialize(data)))
+    .withPolling(1, 20);
+SpritesWorkerJob.start(spec);
+```
+
 ## Run the Forecast Example
 
 1. Set up the Named Credential `Sprites`. See the root [README](../../README.md).
@@ -63,7 +137,14 @@ sequenceDiagram
 3. Run this in Anonymous Apex:
 
 ```apex
-Id jobId = SpritesPipelineForecastExample.run('001XXXXXXXXXXXXXXX', 200000);
+Id asyncJobId = SpritesPipelineForecastExample.run('001XXXXXXXXXXXXXXX', 200000);
+```
+
+To use a worker sprite, install the forecast task one time. Then each run sends only the CSV file:
+
+```apex
+SpritesPipelineForecastExample.installWorker('forecast-worker');
+Id asyncJobId = SpritesPipelineForecastExample.runOnWorker('001XXXXXXXXXXXXXXX', 200000, 'forecast-worker');
 ```
 
 After the job ends, the account has a File named `Pipeline forecast`. The file holds JSON: the expected amount, the won amount at p10, p50, and p90, and the totals for each stage. If the job fails, the File is named `Pipeline forecast (failed)` and holds the error.
@@ -129,8 +210,10 @@ public with sharing class MyReportHandler implements SpritesOffloadHandler {
 - **Services stay.** The Sprites API has no operation to delete a service. On a sprite that you keep, the job stops the service. The stopped service stays on the sprite.
 - **Secrets.** Do not put secrets in the command or in the context. The queued job stores the spec. The exec URL and the service definition show the command. Store secrets on the sprite, or use a Sprites connector.
 - **Handler class.** The job makes the handler from its class name. Do not let users set `handlerClass`.
-- **Idle sprites.** The examples assume that a sprite does not suspend while a service runs.
-- **Tests.** Apex tests cannot chain Queueables. The background job tests read the next job from `SpritesBackgroundOffloadJob.chainedForTest`.
+- **Idle sprites.** The examples assume that a sprite does not suspend while a service runs, and that the service starts again when the sprite wakes.
+- **File owner.** The worker assumes that the file system API and the service use the same Linux user. Then the worker can move the job files that Salesforce writes.
+- **Worker updates.** `SpritesWorker.install` restarts a running worker. Jobs that run at that time fail.
+- **Tests.** Apex tests cannot chain Queueables. The tests read the next job from `chainedForTest`. The worker script has Python tests in `tests/worker`.
 
 ## Remove the Examples
 
@@ -140,4 +223,4 @@ The examples deploy with `force-app`. To leave them out, add this line to `.forc
 force-app/examples/**
 ```
 
-The decision record is [ADR 0005](../../docs/adr/0005-workload-offload.md).
+The decision records are [ADR 0005](../../docs/adr/0005-workload-offload.md) and [ADR 0006](../../docs/adr/0006-worker-sprite.md).

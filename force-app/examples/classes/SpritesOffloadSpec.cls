@@ -45,6 +45,8 @@ public with sharing class SpritesOffloadSpec {
     public Integer pollMinutes { get; private set; }
     /** @description Maximum status checks of a background job. */
     public Integer maxPolls { get; private set; }
+    /** @description Folder that holds the job folders. Default: `WORK_ROOT`. */
+    public String workRoot { get; private set; }
     private String spriteName;
 
     /**
@@ -64,6 +66,7 @@ public with sharing class SpritesOffloadSpec {
         this.deleteSprite = true;
         this.pollMinutes = 1;
         this.maxPolls = 30;
+        this.workRoot = WORK_ROOT;
     }
 
     /**
@@ -121,6 +124,16 @@ public with sharing class SpritesOffloadSpec {
         return this;
     }
 
+    /**
+     * @description Sets the folder that holds the job folders. SpritesWorkerJob uses the job folder of the worker.
+     * @param root Absolute path, with no trailing `/`.
+     * @return This spec.
+     */
+    public SpritesOffloadSpec withWorkRoot(String root) {
+        this.workRoot = root;
+        return this;
+    }
+
     /** @description Gives the sprite name. @return The name. */
     public String getSpriteName() {
         return spriteName == null ? 'sf-' + jobId : spriteName;
@@ -133,7 +146,7 @@ public with sharing class SpritesOffloadSpec {
 
     /** @description Gives the job folder on the sprite. @return The absolute path. */
     public String getWorkDir() {
-        return WORK_ROOT + '/' + jobId;
+        return workRoot + '/' + jobId;
     }
 
     /**
@@ -157,6 +170,14 @@ public with sharing class SpritesOffloadSpec {
         }
         if (String.isBlank(getSpriteName())) {
             throw new SpritesException('Sprites: spriteName is required.');
+        }
+        if (
+            String.isBlank(workRoot) ||
+            !workRoot.startsWith('/') ||
+            workRoot.endsWith('/') ||
+            !isRelativePath(workRoot.substring(1))
+        ) {
+            throw new SpritesException('Sprites: workRoot must be an absolute path with no ".." and no trailing "/".');
         }
         if (command == null || command.isEmpty()) {
             throw new SpritesException('Sprites: command is required.');

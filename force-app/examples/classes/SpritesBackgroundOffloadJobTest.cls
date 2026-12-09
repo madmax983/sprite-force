@@ -281,11 +281,11 @@ private class SpritesBackgroundOffloadJobTest {
     @IsTest
     static void onlyCalloutAndRetryableErrorsAreTemporary() {
         Assert.isTrue(
-            SpritesBackgroundOffloadJob.isTemporary(
+            SpritesOffloadSteps.isTemporary(
                 new SpritesException('Sprites: callout failed (System.CalloutException): Read timed out')
             )
         );
-        Assert.isFalse(SpritesBackgroundOffloadJob.isTemporary(new SpritesException('Sprites: field "size" is bad.')));
+        Assert.isFalse(SpritesOffloadSteps.isTemporary(new SpritesException('Sprites: field "size" is bad.')));
     }
 
     @IsTest

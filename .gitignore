@@ -8,3 +8,4 @@ tools/target/
 coverage/
 test-results/
 *.log
+__pycache__/

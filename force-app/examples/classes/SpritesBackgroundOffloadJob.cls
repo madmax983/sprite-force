@@ -15,7 +15,6 @@ public with sharing class SpritesBackgroundOffloadJob implements Queueable, Data
     private static final Integer STDERR_TAIL = 1000;
     // Read at most this many bytes from the end of stderr. This keeps the heap small.
     private static final Long STDERR_READ_BYTES = 4000;
-    private static final String CALLOUT_FAILED = 'Sprites: callout failed';
     private static final String RUNNER_SCRIPT = String.join(
         new List<String>{
             '#!/bin/sh',
@@ -106,7 +105,7 @@ public with sharing class SpritesBackgroundOffloadJob implements Queueable, Data
                 return nextPoll();
             }
         } catch (SpritesException e) {
-            if (pollCount > 0 && pollCount < spec.maxPolls && isTemporary(e)) {
+            if (pollCount > 0 && pollCount < spec.maxPolls && SpritesOffloadSteps.isTemporary(e)) {
                 return nextPoll();
             }
             outcome.failure = e.getMessage();
@@ -198,15 +197,6 @@ public with sharing class SpritesBackgroundOffloadJob implements Queueable, Data
 
     private SpritesBackgroundOffloadJob nextPoll() {
         return new SpritesBackgroundOffloadJob(spec, pollCount + 1);
-    }
-
-    // A callout failure or a retryable API status can clear by itself. The next poll tries again.
-    @TestVisible
-    private static Boolean isTemporary(SpritesException e) {
-        if (e instanceof SpritesApiException) {
-            return ((SpritesApiException) e).isRetryable();
-        }
-        return e.getMessage() != null && e.getMessage().startsWith(CALLOUT_FAILED);
     }
 
     private class Outcome {
