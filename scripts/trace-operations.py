@@ -3,6 +3,7 @@
 
 The test of each operation must call the method, assert the HTTP method, and assert the endpoint.
 If the operation has a request body, the test must also assert the body.
+For GET and DELETE, the server reads the body fields from the query, so the test must assert an empty body.
 """
 import json
 import re
@@ -25,7 +26,7 @@ MAP = {
     "get_checkpoint": ("SpritesCheckpointApi", "getCheckpoint", "SpritesCheckpointApiTest", "getCheckpointMapsHistory"),
     "restore_checkpoint": ("SpritesCheckpointApi", "restoreCheckpoint", "SpritesCheckpointApiTest", "restoreCheckpointPosts"),
     "list_exec_sessions": ("SpritesExecApi", "listExecSessions", "SpritesExecApiTest", "listExecSessionsMaps"),
-    "exec_command": ("SpritesExecApi", "execCommand", "SpritesExecApiTest", "execCommandSendsQueryAndDecodesOutput"),
+    "exec_command": ("SpritesExecApi", "execCommand", "SpritesExecApiTest", "execCommandSendsStdinAndPath"),
     "kill_exec_session": ("SpritesExecApi", "killExecSession", "SpritesExecApiTest", "killExecSessionSendsSignal"),
     "change_file_mode": ("SpritesFileSystemApi", "changeMode", "SpritesFileSystemApiTest", "changeModePostsJson"),
     "change_file_owner": ("SpritesFileSystemApi", "changeOwner", "SpritesFileSystemApiTest", "changeOwnerPostsJson"),
@@ -82,11 +83,13 @@ def test_body(cls: str, method: str) -> str:
     match = re.search(rf"@IsTest\s+static void {method}\(", text)
     if match is None:
         return ""
-    end = text.find("@IsTest", match.end())
-    return text[match.end() : end if end != -1 else len(text)]
+    rest = text[match.end() :]
+    end = re.search(r"@IsTest|\n    (?:private |public )?static ", rest)
+    return rest[: end.start() if end else len(rest)]
 
 
-def check_test(op_id: str, verb: str, method: str, tcls: str, tmethod: str, has_body: bool) -> list:
+def check_test(op_id: str, verb: str, method: str, tcls: str, tmethod: str, body_type) -> list:
+    has_body = body_type is not None
     body = test_body(tcls, tmethod)
     if not body:
         return []
@@ -95,9 +98,16 @@ def check_test(op_id: str, verb: str, method: str, tcls: str, tmethod: str, has_
         errors.append(f"test {tcls}.{tmethod} does not call {method} for {op_id}")
     if not re.search(rf"Assert\.areEqual\(\s*'{verb}',[^;]*getMethod\(\)", body):
         errors.append(f"test {tcls}.{tmethod} does not assert HTTP method {verb} for {op_id}")
-    if "getEndpoint()" not in body:
+    if not re.search(r"Assert\.areEqual\([^;]*getEndpoint\(\)", body):
         errors.append(f"test {tcls}.{tmethod} does not assert the endpoint for {op_id}")
-    if has_body and not re.search(r"lastJsonBody\(\)|getBody\(\)|getBodyAsBlob\(\)", body):
+    if has_body and verb in ("GET", "DELETE"):
+        # The server reads these values from the query. The test must assert an empty body.
+        if not re.search(r"String\.isBlank\([^;]*getBody\(\)\)", body):
+            errors.append(f"test {tcls}.{tmethod} does not assert an empty body for {op_id}")
+    elif body_type == "application/octet-stream":
+        if not re.search(r"Assert\.areEqual\([^;]*getBodyAsBlob\(\)", body):
+            errors.append(f"test {tcls}.{tmethod} does not assert the binary body for {op_id}")
+    elif has_body and not re.search(r"lastJsonBody\(\)|getBodyAsBlob\(\)|Assert\.areEqual\([^;]*getBody\(\)", body):
         errors.append(f"test {tcls}.{tmethod} does not assert the request body for {op_id}")
     return errors
 
@@ -108,10 +118,12 @@ def main() -> int:
     for path, item in spec["paths"].items():
         for verb, op in item.items():
             if verb in ("get", "post", "put", "delete", "patch"):
-                ops.append((op["operationId"], verb.upper(), path, "requestBody" in op))
+                content = op.get("requestBody", {}).get("content")
+                body_type = next(iter(content), None) if content else None
+                ops.append((op["operationId"], verb.upper(), path, body_type))
     errors = []
     rows = ["| # | operationId | HTTP | Apex method | Test |", "| --- | --- | --- | --- | --- |"]
-    for i, (op_id, verb, path, has_body) in enumerate(ops, 1):
+    for i, (op_id, verb, path, body_type) in enumerate(ops, 1):
         if op_id not in MAP:
             errors.append(f"no mapping: {op_id}")
             continue
@@ -120,7 +132,7 @@ def main() -> int:
             errors.append(f"missing method {cls}.{method} for {op_id}")
         if not has_method(tcls, tmethod, True):
             errors.append(f"missing test {tcls}.{tmethod} for {op_id}")
-        errors += check_test(op_id, verb, method, tcls, tmethod, has_body)
+        errors += check_test(op_id, verb, method, tcls, tmethod, body_type)
         rows.append(f"| {i} | `{op_id}` | `{verb} {path}` | `{cls}.{method}` | `{tcls}.{tmethod}` |")
     extra = set(MAP) - {o[0] for o in ops}
     errors += [f"mapping for unknown operation: {e}" for e in sorted(extra)]

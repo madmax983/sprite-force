@@ -82,7 +82,8 @@ private class SpritesHttpTest {
             Assert.fail('Must not be an API exception');
         } catch (SpritesException e) {
             Assert.isTrue(e.getMessage().contains('Read timed out'), e.getMessage());
-            Assert.isInstanceOfType(e.getCause(), CalloutException.class);
+            Assert.isTrue(e.getMessage().contains('CalloutException'), e.getMessage());
+            Assert.isNull(e.getCause(), 'The cause can hold the full endpoint. The client must not chain it.');
         }
         Test.stopTest();
     }
@@ -102,6 +103,7 @@ private class SpritesHttpTest {
         } catch (SpritesException e) {
             Assert.isFalse(e.getMessage().contains('secret'), e.getMessage());
             Assert.isTrue(e.getMessage().contains('/v1/sprites/s/exec?***'), e.getMessage());
+            Assert.isNull(e.getCause());
         }
         Test.stopTest();
     }

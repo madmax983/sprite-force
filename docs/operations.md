@@ -30,7 +30,7 @@ Spec operations: 52. Mapped: 52.
 | 22 | `get_checkpoint` | `GET /v1/sprites/{name}/checkpoints/{checkpoint_id}` | `SpritesCheckpointApi.getCheckpoint` | `SpritesCheckpointApiTest.getCheckpointMapsHistory` |
 | 23 | `restore_checkpoint` | `POST /v1/sprites/{name}/checkpoints/{checkpoint_id}/restore` | `SpritesCheckpointApi.restoreCheckpoint` | `SpritesCheckpointApiTest.restoreCheckpointPosts` |
 | 24 | `list_exec_sessions` | `GET /v1/sprites/{name}/exec` | `SpritesExecApi.listExecSessions` | `SpritesExecApiTest.listExecSessionsMaps` |
-| 25 | `exec_command` | `POST /v1/sprites/{name}/exec` | `SpritesExecApi.execCommand` | `SpritesExecApiTest.execCommandSendsQueryAndDecodesOutput` |
+| 25 | `exec_command` | `POST /v1/sprites/{name}/exec` | `SpritesExecApi.execCommand` | `SpritesExecApiTest.execCommandSendsStdinAndPath` |
 | 26 | `kill_exec_session` | `POST /v1/sprites/{name}/exec/{session_id}/kill` | `SpritesExecApi.killExecSession` | `SpritesExecApiTest.killExecSessionSendsSignal` |
 | 27 | `change_file_mode` | `POST /v1/sprites/{name}/fs/chmod` | `SpritesFileSystemApi.changeMode` | `SpritesFileSystemApiTest.changeModePostsJson` |
 | 28 | `change_file_owner` | `POST /v1/sprites/{name}/fs/chown` | `SpritesFileSystemApi.changeOwner` | `SpritesFileSystemApiTest.changeOwnerPostsJson` |

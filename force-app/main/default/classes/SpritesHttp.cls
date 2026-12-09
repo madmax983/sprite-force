@@ -55,7 +55,10 @@ public with sharing class SpritesHttp {
         try {
             res = new Http().send(req);
         } catch (CalloutException e) {
-            throw new SpritesException('Sprites: callout failed: ' + hideQuery(e.getMessage()), e);
+            // Do not chain the cause. Its message can hold the full endpoint with secret query values.
+            throw new SpritesException(
+                'Sprites: callout failed (' + e.getTypeName() + '): ' + hideQuery(e.getMessage())
+            );
         }
         Integer status = res.getStatusCode();
         if (status < 200 || status > 299) {

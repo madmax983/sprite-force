@@ -43,6 +43,7 @@ private class SpritesExecApiTest {
         SpritesHttpMock.client().exec().execCommand('s1', req);
         Test.stopTest();
         HttpRequest sent = mock.lastRequest();
+        Assert.areEqual('POST', sent.getMethod());
         Assert.areEqual(BASE + '/v1/sprites/s1/exec?path=%2Fbin%2Fsh&stdin=true', sent.getEndpoint());
         Assert.areEqual(input, sent.getBodyAsBlob());
         Assert.areEqual('application/octet-stream', sent.getHeader('Content-Type'));

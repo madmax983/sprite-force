@@ -4,7 +4,7 @@
  */
 public class SpritesApiException extends SpritesException {
     private static final Integer MAX_TEXT_LENGTH = 500;
-    private static final Pattern CODE_PATTERN = Pattern.compile('^[a-z][a-z0-9_]*$');
+    private static final Pattern CODE_PATTERN = Pattern.compile('^[a-z][a-z0-9]*(_[a-z0-9]+)+$');
     private static final Set<Integer> RETRYABLE_STATUS = new Set<Integer>{ 408, 429, 502, 503, 504 };
 
     /** @description HTTP status code. */

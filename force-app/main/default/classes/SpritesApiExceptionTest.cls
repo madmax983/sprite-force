@@ -122,6 +122,15 @@ private class SpritesApiExceptionTest {
     }
 
     @IsTest
+    static void singleWordErrorIsNotCode() {
+        SpritesApiException e = SpritesApiException.fromResponse(
+            response(401, '{"error":"unauthorized"}', 'application/json')
+        );
+        Assert.isNull(e.errorCode);
+        Assert.isTrue(e.getMessage().endsWith(': unauthorized'), e.getMessage());
+    }
+
+    @IsTest
     static void errorTextWithSpacesIsNotCode() {
         SpritesApiException e = SpritesApiException.fromResponse(
             response(404, '{"error":"sprite not found"}', 'application/json')

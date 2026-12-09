@@ -185,13 +185,26 @@ private class SpritesConnectorApiTest {
         SpritesHttpMock mock = SpritesHttpMock.install().enqueue(200, RESPONSE_JSON);
         SpritesConnectorModels.CustomApiConnectorRequest req = new SpritesConnectorModels.CustomApiConnectorRequest();
         req.description = 'New text';
-        req.accessPolicy = new SpritesConnectorModels.AccessPolicy();
         Test.startTest();
         SpritesHttpMock.client().connectors().updateCustomApiConnector('conn_1', req);
         Test.stopTest();
         Assert.areEqual('PUT', mock.lastRequest().getMethod());
         Assert.areEqual(CONN + '/custom_api/conn_1', mock.lastRequest().getEndpoint());
         Assert.areEqual(JSON.deserializeUntyped('{"description":"New text"}'), mock.lastJsonBody());
+    }
+
+    @IsTest
+    static void updateCustomApiConnectorRejectsAccessPolicy() {
+        SpritesHttpMock mock = SpritesHttpMock.install();
+        SpritesConnectorModels.CustomApiConnectorRequest req = new SpritesConnectorModels.CustomApiConnectorRequest();
+        req.accessPolicy = new SpritesConnectorModels.AccessPolicy();
+        try {
+            SpritesHttpMock.client().connectors().updateCustomApiConnector('conn_1', req);
+            Assert.fail('Expected SpritesException');
+        } catch (SpritesException e) {
+            Assert.isTrue(e.getMessage().contains('updateConnectorAccessPolicy'), e.getMessage());
+        }
+        Assert.areEqual(0, mock.requests.size());
     }
 
     @IsTest
