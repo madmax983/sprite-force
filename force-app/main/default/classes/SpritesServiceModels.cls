@@ -12,6 +12,23 @@ public with sharing class SpritesServiceModels {
     public static final String STATUS_STOPPING = 'stopping';
     /** @description Status `failed`. */
     public static final String STATUS_FAILED = 'failed';
+    private static final String HIDDEN = '***';
+    /** @description Event type `started`. */
+    public static final String EVENT_STARTED = 'started';
+    /** @description Event type `stdout`. */
+    public static final String EVENT_STDOUT = 'stdout';
+    /** @description Event type `stderr`. */
+    public static final String EVENT_STDERR = 'stderr';
+    /** @description Event type `exit`. */
+    public static final String EVENT_EXIT = 'exit';
+    /** @description Event type `error`. */
+    public static final String EVENT_ERROR = 'error';
+    /** @description Event type `stopping`. */
+    public static final String EVENT_STOPPING = 'stopping';
+    /** @description Event type `stopped`. */
+    public static final String EVENT_STOPPED = 'stopped';
+    /** @description Event type `complete`. */
+    public static final String EVENT_COMPLETE = 'complete';
 
     /**
      * @description Body of `createService`.
@@ -85,6 +102,14 @@ public with sharing class SpritesServiceModels {
             SpritesJson.putIfNotNull(m, 'http_port', httpPort);
             SpritesJson.putIfNotNull(m, 'needs', needs);
             return m;
+        }
+
+        /**
+         * @description Gives a text form that hides env values.
+         * @return The text.
+         */
+        public override String toString() {
+            return 'ServiceRequest[cmd=' + cmd + ', args=' + args + ', dir=' + dir + ', env=' + hideEnv(env) + ']';
         }
     }
 
@@ -161,6 +186,14 @@ public with sharing class SpritesServiceModels {
             Map<String, Object> stateMap = SpritesJson.getMap(m, 'state');
             state = stateMap == null ? null : new ServiceState(stateMap);
         }
+
+        /**
+         * @description Gives a text form that hides env values.
+         * @return The text.
+         */
+        public override String toString() {
+            return 'Service[name=' + name + ', cmd=' + cmd + ', args=' + args + ', env=' + hideEnv(env) + ']';
+        }
     }
 
     /**
@@ -200,9 +233,21 @@ public with sharing class SpritesServiceModels {
     public class ServiceStartResult {
         /** @description True if the same command already runs. */
         public Boolean alreadyRunning = false;
+        /** @description Service name when the service already runs. */
+        public String name;
         /** @description Message when the service already runs. */
         public String message;
         /** @description Start events. Empty when the service already runs. */
         public List<ServiceEvent> events = new List<ServiceEvent>();
+    }
+
+    private static List<String> hideEnv(Map<String, String> env) {
+        List<String> names = new List<String>();
+        if (env != null) {
+            for (String key : env.keySet()) {
+                names.add(key + '=' + HIDDEN);
+            }
+        }
+        return names;
     }
 }

@@ -14,7 +14,7 @@ public with sharing class SpritesCheckpointApi {
 
     /**
      * @description Creates a checkpoint. `POST /v1/sprites/{name}/checkpoint`.
-     * Throws SpritesStreamException on an `error` event.
+     * @throws SpritesStreamException If the stream has an `error` event.
      * @param name Sprite name.
      * @param comment Comment. Can be null.
      * @return The stream events.
@@ -87,7 +87,7 @@ public with sharing class SpritesCheckpointApi {
 
     /**
      * @description Restores a checkpoint. `POST /v1/sprites/{name}/checkpoints/{checkpoint_id}/restore`.
-     * Throws SpritesStreamException on an `error` event.
+     * @throws SpritesStreamException If the stream has an `error` event.
      * @param name Sprite name.
      * @param checkpointId Checkpoint ID.
      * @return The stream events.

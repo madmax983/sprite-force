@@ -61,7 +61,9 @@ SpritesConfig config = new SpritesConfig('https://api.sprites.dev').withBearerTo
 SpritesClient client = new SpritesClient(config);
 ```
 
-The package includes the Remote Site Setting `Sprites_API` for this mode.
+The package includes the Remote Site Setting `Sprites_API` for this mode. It is not active. To use this mode, activate it in Setup.
+
+Do not set a token with the default Named Credential URL. The config rejects this. The Named Credential sends the token.
 
 ## Use the Client
 
@@ -108,15 +110,17 @@ try {
 }
 ```
 
-The client does not retry. Apex cannot wait between callouts. To retry, use a Queueable job. Use `isRetryable()` and `retryAfterSeconds`.
+The client does not retry. Apex cannot wait between callouts. To retry, use a Queueable job. Use `isRetryable()` to decide if you retry. Use `retryAfterSeconds` to set the delay.
 
 ## Limits
 
 - An Apex transaction can make 100 callouts. Each operation uses one callout.
-- The maximum callout time is 120 s. Long commands and streams stop at this time.
+- The total callout time in one transaction is 120 s. One long command uses time that later callouts need.
 - The maximum response size is 6 MB (synchronous) or 12 MB (asynchronous).
+- The exec decoder uses about 6 times the output size on the heap. Keep exec output below about 1 MB (synchronous) or 2 MB (asynchronous).
+- `execCommand` sends `env`, `dir`, and `path` in the URL. Debug logs and server logs can show the URL. Do not send secrets in `env`. The client removes the query from callout error messages.
 - Apex reads a stream only after it ends. Use a short `duration` for service operations.
-- `execCommand` splits stdout and stderr by frame bytes. Binary output can split incorrectly. Use `getRawOutput()` for binary data. See [ADR 0003](docs/adr/0003-exec-output-decoding.md).
+- `execCommand` splits stdout and stderr by frame bytes. Output bytes `0x01` and `0x02` can split incorrectly. Use `getRawOutput()` for binary data. See [ADR 0003](docs/adr/0003-exec-output-decoding.md).
 - Each model keeps the full JSON in `raw`. Use it for fields that the model does not have.
 
 ## Test Your Code
@@ -134,7 +138,7 @@ static void myTest() {
 
 ## Develop
 
-Static gates (Java 17+, Node 18+, Maven):
+To run the static checks, install Java 17 or later, Node 18 or later, and Maven. Then run these commands:
 
 ```bash
 npm ci
@@ -146,13 +150,13 @@ npm run check
 
 The check runs Prettier, the apex-ls semantic check, and PMD.
 
-Operation trace:
+To make the operation trace, run this command:
 
 ```bash
 python3 scripts/trace-operations.py
 ```
 
-CI runs the static gates on each push. CI runs the Apex tests in a scratch org when the repository secret `SF_AUTH_URL` (a Dev Hub SFDX auth URL) exists. The coverage gate is 90 %.
+CI runs the static gates on each push. CI runs the Apex tests in a scratch org when the repository secret `SF_AUTH_URL` (a Dev Hub SFDX auth URL) exists. The minimum Apex test coverage is 90%.
 
 ## Documents
 

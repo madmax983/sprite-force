@@ -88,6 +88,25 @@ private class SpritesHttpTest {
     }
 
     @IsTest
+    static void calloutFailureHidesQuery() {
+        SpritesHttpMock.install()
+            .enqueueException(
+                new CalloutException(
+                    'Unauthorized endpoint. endpoint = https://api.sprites.dev/v1/sprites/s/exec?cmd=env&env=KEY%3Dsecret'
+                )
+            );
+        Test.startTest();
+        try {
+            http().sendForObject(new SpritesRequest('GET', '/v1/sprites'));
+            Assert.fail('Expected SpritesException');
+        } catch (SpritesException e) {
+            Assert.isFalse(e.getMessage().contains('secret'), e.getMessage());
+            Assert.isTrue(e.getMessage().contains('/v1/sprites/s/exec?***'), e.getMessage());
+        }
+        Test.stopTest();
+    }
+
+    @IsTest
     static void sendForArrayHandlesNull() {
         SpritesHttpMock.install().enqueue(200, 'null').enqueue(200, '[1,2]');
         Test.startTest();

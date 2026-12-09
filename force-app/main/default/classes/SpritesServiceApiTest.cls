@@ -13,6 +13,7 @@ private class SpritesServiceApiTest {
         Test.startTest();
         List<SpritesServiceModels.Service> items = SpritesHttpMock.client().services().listServices('s1');
         Test.stopTest();
+        Assert.areEqual('GET', mock.lastRequest().getMethod());
         Assert.areEqual(SERVICES_URL, mock.lastRequest().getEndpoint());
         Assert.areEqual(1, items.size());
         SpritesServiceModels.Service svc = items[0];
@@ -39,6 +40,7 @@ private class SpritesServiceApiTest {
         Test.startTest();
         SpritesServiceModels.Service svc = SpritesHttpMock.client().services().getService('s1', 'web');
         Test.stopTest();
+        Assert.areEqual('GET', mock.lastRequest().getMethod());
         Assert.areEqual(SERVICES_URL + '/web', mock.lastRequest().getEndpoint());
         Assert.isNull(svc.state);
         Assert.isNull(svc.args);
@@ -92,7 +94,49 @@ private class SpritesServiceApiTest {
         Test.stopTest();
         Assert.isTrue(result.alreadyRunning);
         Assert.areEqual('already running', result.message);
+        Assert.areEqual('web', result.name);
         Assert.areEqual(0, result.events.size());
+    }
+
+    @IsTest
+    static void serviceModelsToStringHideEnv() {
+        SpritesServiceModels.ServiceRequest req = new SpritesServiceModels.ServiceRequest('run')
+            .withEnv('TOKEN', 'secret-1');
+        SpritesServiceModels.Service svc = new SpritesServiceModels.Service(
+            (Map<String, Object>) JSON.deserializeUntyped('{"name":"web","cmd":"run","env":{"TOKEN":"secret-2"}}')
+        );
+        for (String text : new List<String>{ req.toString(), svc.toString() }) {
+            Assert.isFalse(text.contains('secret'), text);
+            Assert.isTrue(text.contains('TOKEN=***'), text);
+            Assert.isTrue(text.contains('run'), text);
+        }
+    }
+
+    @IsTest
+    static void createServiceReadsNdjsonWithJsonContentType() {
+        SpritesHttpMock.install()
+            .enqueue(200, '{"type":"started","timestamp":1}\n{"type":"complete","timestamp":2}\n', 'application/json');
+        Test.startTest();
+        SpritesServiceModels.ServiceStartResult result = SpritesHttpMock.client()
+            .services()
+            .createService('s1', 'web', new SpritesServiceModels.ServiceRequest('run'), null);
+        Test.stopTest();
+        Assert.isFalse(result.alreadyRunning);
+        Assert.areEqual(2, result.events.size());
+        Assert.areEqual('complete', result.events[1].type);
+    }
+
+    @IsTest
+    static void createServiceSingleEventWithJsonContentType() {
+        SpritesHttpMock.install().enqueue(200, '{"type":"started","timestamp":1}', 'application/json');
+        Test.startTest();
+        SpritesServiceModels.ServiceStartResult result = SpritesHttpMock.client()
+            .services()
+            .createService('s1', 'web', new SpritesServiceModels.ServiceRequest('run'), null);
+        Test.stopTest();
+        Assert.isFalse(result.alreadyRunning);
+        Assert.areEqual(1, result.events.size());
+        Assert.areEqual('started', result.events[0].type);
     }
 
     @IsTest

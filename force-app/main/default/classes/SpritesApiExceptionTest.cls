@@ -78,6 +78,92 @@ private class SpritesApiExceptionTest {
     }
 
     @IsTest
+    static void concurrentLimitErrorGivesCode() {
+        SpritesApiException e = SpritesApiException.fromResponse(
+            response(
+                429,
+                '{"error":"concurrent_sprite_limit_exceeded","message":"Limit reached","current_count":5,' +
+                '"limit":5,"upgrade_available":true,"upgrade_message":"Upgrade","upgrade_url":"https://x"}',
+                'application/json'
+            )
+        );
+        Assert.areEqual('concurrent_sprite_limit_exceeded', e.errorCode);
+        Assert.areEqual(5, e.errorData.get('limit'));
+        Assert.isTrue(e.getMessage().contains('Limit reached'), e.getMessage());
+    }
+
+    @IsTest
+    static void creationRateLimitErrorGivesCodeAndRetry() {
+        SpritesApiException e = SpritesApiException.fromResponse(
+            response(
+                429,
+                '{"error":"sprite_creation_rate_limited","message":"Too fast","limit":10,' +
+                '"window_seconds":60,"retry_after_seconds":12,"tier":"free"}',
+                'application/json'
+            )
+        );
+        Assert.areEqual('sprite_creation_rate_limited', e.errorCode);
+        Assert.areEqual(12, e.retryAfterSeconds);
+        Assert.isTrue(e.isRetryable());
+    }
+
+    @IsTest
+    static void spriteStartErrorGivesCode() {
+        SpritesApiException e = SpritesApiException.fromResponse(
+            response(
+                503,
+                '{"error":"sprite_start_failed","sprite_id":"spr_1","message":"Cannot start","retry_after_seconds":5}',
+                'application/json'
+            )
+        );
+        Assert.areEqual('sprite_start_failed', e.errorCode);
+        Assert.areEqual('spr_1', e.errorData.get('sprite_id'));
+        Assert.areEqual(5, e.retryAfterSeconds);
+    }
+
+    @IsTest
+    static void errorTextWithSpacesIsNotCode() {
+        SpritesApiException e = SpritesApiException.fromResponse(
+            response(404, '{"error":"sprite not found"}', 'application/json')
+        );
+        Assert.isNull(e.errorCode);
+    }
+
+    @IsTest
+    static void hugeRetryAfterHeaderIsIgnored() {
+        HttpResponse res = response(503, 'busy', 'text/plain');
+        res.setHeader('Retry-After', '9999999999');
+        SpritesApiException e = SpritesApiException.fromResponse(res);
+        Assert.areEqual(503, e.statusCode);
+        Assert.isNull(e.retryAfterSeconds);
+        Assert.isTrue(e.isRetryable());
+    }
+
+    @IsTest
+    static void badFieldKeepsOtherFields() {
+        SpritesApiException e = SpritesApiException.fromResponse(
+            response(
+                429,
+                '{"error":"rate limited","code":"rate_limited","retry_after_seconds":"soon","request_id":"r9"}',
+                'application/json'
+            )
+        );
+        Assert.areEqual('rate_limited', e.errorCode);
+        Assert.areEqual('r9', e.requestId);
+        Assert.isNull(e.retryAfterSeconds);
+        Assert.areEqual('soon', e.errorData.get('retry_after_seconds'));
+        Assert.isTrue(e.getMessage().contains('rate limited'), e.getMessage());
+    }
+
+    @IsTest
+    static void titleIsFallbackText() {
+        SpritesApiException e = SpritesApiException.fromResponse(
+            response(403, '{"title":"Forbidden","status":403}', 'application/problem+json')
+        );
+        Assert.isTrue(e.getMessage().contains('Forbidden'), e.getMessage());
+    }
+
+    @IsTest
     static void plainTextUsesRetryAfterHeader() {
         HttpResponse res = response(503, 'busy\n', 'text/plain');
         res.setHeader('Retry-After', '5');

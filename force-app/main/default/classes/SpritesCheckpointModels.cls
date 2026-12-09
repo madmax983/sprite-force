@@ -8,6 +8,8 @@ public with sharing class SpritesCheckpointModels {
     public static final String EVENT_ERROR = 'error';
     /** @description Event type `complete`. */
     public static final String EVENT_COMPLETE = 'complete';
+    /** @description Event type `keepalive`. */
+    public static final String EVENT_KEEPALIVE = 'keepalive';
 
     /**
      * @description A checkpoint.

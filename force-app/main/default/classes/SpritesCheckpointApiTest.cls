@@ -78,6 +78,7 @@ private class SpritesCheckpointApiTest {
             .checkpoints()
             .listCheckpoints('s1', req);
         Test.stopTest();
+        Assert.areEqual('GET', mock.lastRequest().getMethod());
         Assert.areEqual(
             BASE + '/v1/sprites/s1/checkpoints?includeAuto=true&includeUnhealthy=false',
             mock.lastRequest().getEndpoint()
@@ -133,6 +134,7 @@ private class SpritesCheckpointApiTest {
         Test.startTest();
         SpritesCheckpointModels.Checkpoint cp = SpritesHttpMock.client().checkpoints().getCheckpoint('s1', 'v2');
         Test.stopTest();
+        Assert.areEqual('GET', mock.lastRequest().getMethod());
         Assert.areEqual(BASE + '/v1/sprites/s1/checkpoints/v2', mock.lastRequest().getEndpoint());
         Assert.areEqual(new List<String>{ 'v1', 'v0' }, cp.history);
         Assert.isTrue(cp.isHealthy());

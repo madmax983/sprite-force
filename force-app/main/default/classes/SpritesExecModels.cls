@@ -2,6 +2,18 @@
  * @description Models of the command operations.
  */
 public with sharing class SpritesExecModels {
+    /** @description Kill event type `signal`. */
+    public static final String KILL_EVENT_SIGNAL = 'signal';
+    /** @description Kill event type `timeout`. */
+    public static final String KILL_EVENT_TIMEOUT = 'timeout';
+    /** @description Kill event type `exited`. */
+    public static final String KILL_EVENT_EXITED = 'exited';
+    /** @description Kill event type `killed`. */
+    public static final String KILL_EVENT_KILLED = 'killed';
+    /** @description Kill event type `error`. */
+    public static final String KILL_EVENT_ERROR = 'error';
+    /** @description Kill event type `complete`. */
+    public static final String KILL_EVENT_COMPLETE = 'complete';
     private static final String HEX_DIGITS = '0123456789abcdef';
     private static final String FRAME_STDOUT = '01';
     private static final String FRAME_STDERR = '02';
@@ -11,7 +23,7 @@ public with sharing class SpritesExecModels {
      * @description Settings of `execCommand`.
      */
     public class ExecRequest {
-        /** @description Command and arguments. Null runs `path`, or `bash`. */
+        /** @description Command and arguments. If null, the API runs `path`. If `path` is also null, the API runs `bash`. */
         public List<String> command;
         /** @description Path of the executable. */
         public String path;
@@ -61,6 +73,28 @@ public with sharing class SpritesExecModels {
             this.stdin = stdin;
             return this;
         }
+
+        /**
+         * @description Gives a text form that hides env values and stdin.
+         * @return The text.
+         */
+        public override String toString() {
+            List<String> names = new List<String>();
+            for (String item : env) {
+                names.add(item.substringBefore('=') + '=***');
+            }
+            return 'ExecRequest[command=' +
+                command +
+                ', path=' +
+                path +
+                ', dir=' +
+                dir +
+                ', env=' +
+                names +
+                ', stdin=' +
+                (stdin == null ? 'null' : '***') +
+                ']';
+        }
     }
 
     /**
@@ -82,9 +116,9 @@ public with sharing class SpritesExecModels {
             Integer size = hex.length();
             if (size >= 4 && hex.substring(size - 4, size - 2) == FRAME_EXIT) {
                 exitCode = hexByte(hex.substring(size - 2));
-                hex = hex.substring(0, size - 4);
+                size -= 4;
             }
-            decodeFrames(hex);
+            decodeFrames(hex, size);
         }
 
         /** @description Gives the exit code. @return 0 to 255, or null if no exit frame. */
@@ -122,10 +156,10 @@ public with sharing class SpritesExecModels {
             return rawOutput;
         }
 
-        private void decodeFrames(String hex) {
+        // Heap note: the hex text is 2 times the body size. Each step keeps few copies of it.
+        private void decodeFrames(String hex, Integer size) {
             List<String> out = new List<String>();
             List<String> err = new List<String>();
-            Integer size = hex.length();
             Integer nextOut = -2;
             Integer nextErr = -2;
             Integer pos = 0;
@@ -147,6 +181,9 @@ public with sharing class SpritesExecModels {
                 if (nextErr != -1 && nextErr < next) {
                     next = nextErr;
                 }
+                if (next > size) {
+                    next = size;
+                }
                 String data = hex.substring(pos + 2, next);
                 if (marker == FRAME_STDOUT) {
                     out.add(data);
@@ -155,8 +192,14 @@ public with sharing class SpritesExecModels {
                 }
                 pos = next;
             }
-            stdoutBlob = fromHex(String.join(out, ''));
-            stderrBlob = fromHex(String.join(err, ''));
+            stdoutBlob = fromHex(joinAndClear(out));
+            stderrBlob = fromHex(joinAndClear(err));
+        }
+
+        private String joinAndClear(List<String> parts) {
+            String joined = parts.size() == 1 ? parts[0] : String.join(parts, '');
+            parts.clear();
+            return joined;
         }
 
         private Integer findAligned(String hex, String marker, Integer fromIndex) {

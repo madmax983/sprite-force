@@ -9,8 +9,8 @@ Goal: list all possible functions and qualities. Do not judge yet.
 
 - Typed request and response classes for each schema.
 - One client object with one accessor for each API area.
-- Auth with a Named Credential. Auth with a bearer token for scripts and tests.
-- Path and query encoding in one location.
+- Authenticate with a Named Credential. For scripts and tests, authenticate with a bearer token.
+- Encode the path and the query in one location.
 - Repeated query parameters (`cmd`, `env`, `labels`).
 - One exception type for API errors. Parse all error shapes (`MessageError`, `Error`, `Problem`, rate limit, start error, `FsError`, plain text).
 - Expose `retryable` and `retry_after_seconds` to the caller.
@@ -47,7 +47,7 @@ Question: "How can we make this client fail?" Each answer gives a control.
 
 **White (facts).**
 - 52 operations. 105 schemas.
-- Auth: bearer token.
+- The API authenticates with a bearer token.
 - Some `GET` operations show a JSON body in the spec. The server reads them as query parameters.
 - Stream responses use `application/x-ndjson`. Apex reads the full body after the stream ends.
 - Apex limits: 100 callouts, 120 s timeout, 6 MB sync body, 12 MB async body.
@@ -77,7 +77,7 @@ Question: "How can we make this client fail?" Each answer gives a control.
 1. Write tests first (RED). Run apex-ls: missing types prove RED.
 2. Write the minimum code (GREEN). apex-ls must show zero errors.
 3. Refactor. Run Prettier, PMD, and apex-ls again.
-4. Review with agents from different angles. Fix findings.
+4. Review with agents from different angles. Fix each valid finding. Record each finding that you do not fix, and the reason.
 5. Map each AC to evidence.
 
 ## 4. Design

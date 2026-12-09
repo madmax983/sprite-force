@@ -43,6 +43,22 @@ private class SpritesRequestTest {
     }
 
     @IsTest
+    static void dotSegmentPathParamIsRejected() {
+        for (String bad : new List<String>{ '.', '..', ' .. ' }) {
+            try {
+                new SpritesRequest('GET', '/v1/sprites/{name}').pathParam('name', bad);
+                Assert.fail('Expected SpritesException for: ' + bad);
+            } catch (SpritesException e) {
+                Assert.isTrue(e.getMessage().contains('name'), e.getMessage());
+            }
+        }
+        Assert.areEqual(
+            BASE + '/v1/sprites/a..b',
+            new SpritesRequest('GET', '/v1/sprites/{name}').pathParam('name', 'a..b').buildEndpoint(BASE)
+        );
+    }
+
+    @IsTest
     static void unknownPathParamIsRejected() {
         try {
             new SpritesRequest('GET', '/v1/sprites/{name}').pathParam('other', 'x');

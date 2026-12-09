@@ -21,6 +21,7 @@ private class SpritesUsageApiTest {
         Test.startTest();
         SpritesUsageModels.UsageReport report = SpritesHttpMock.client().usage().getUsage(req);
         Test.stopTest();
+        Assert.areEqual('GET', mock.lastRequest().getMethod());
         Assert.areEqual(
             BASE + '/v1/usage?start=2026-01-01T00%3A00%3A00Z&end=2026-01-02T00%3A00%3A00Z&interval=1h&group_by=sprite',
             mock.lastRequest().getEndpoint()
@@ -50,6 +51,21 @@ private class SpritesUsageApiTest {
     }
 
     @IsTest
+    static void getUsageRateLimitThrows() {
+        SpritesHttpMock.install().enqueue(429, '{"error":"slow down","retry_after_seconds":7}');
+        Test.startTest();
+        try {
+            SpritesHttpMock.client().usage().getUsage(new SpritesUsageModels.UsageRequest(START));
+            Assert.fail('Expected SpritesApiException');
+        } catch (SpritesApiException e) {
+            Assert.areEqual(429, e.statusCode);
+            Assert.areEqual(7, e.retryAfterSeconds);
+            Assert.isTrue(e.isRetryable());
+        }
+        Test.stopTest();
+    }
+
+    @IsTest
     static void getUsageValidatesStart() {
         for (
             SpritesUsageModels.UsageRequest bad : new List<SpritesUsageModels.UsageRequest>{
@@ -73,6 +89,7 @@ private class SpritesUsageApiTest {
         Test.startTest();
         SpritesHttpMock.client().usage().getSpriteUsage('spr_1', req);
         Test.stopTest();
+        Assert.areEqual('GET', mock.lastRequest().getMethod());
         Assert.areEqual(BASE + '/v1/usage/spr_1?start=2026-01-01T00%3A00%3A00Z', mock.lastRequest().getEndpoint());
     }
 
@@ -86,6 +103,7 @@ private class SpritesUsageApiTest {
         Test.startTest();
         SpritesUsageModels.UsageSprites result = SpritesHttpMock.client().usage().listUsageSprites(START, FINISH);
         Test.stopTest();
+        Assert.areEqual('GET', mock.lastRequest().getMethod());
         Assert.areEqual(
             BASE + '/v1/usage/filters/sprites?start=2026-01-01T00%3A00%3A00Z&end=2026-01-02T00%3A00%3A00Z',
             mock.lastRequest().getEndpoint()

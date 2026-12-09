@@ -4,6 +4,7 @@
 public with sharing class SpritesRequest {
     private static final Set<String> METHODS = new Set<String>{ 'GET', 'POST', 'PUT', 'PATCH', 'DELETE' };
     private static final Pattern PLACEHOLDER = Pattern.compile('\\{[A-Za-z_]+\\}');
+    private static final Set<String> DOT_SEGMENTS = new Set<String>{ '.', '..' };
 
     private final String method;
     private String path;
@@ -40,6 +41,9 @@ public with sharing class SpritesRequest {
         }
         if (String.isBlank(value)) {
             throw new SpritesException('Sprites: ' + name + ' is required.');
+        }
+        if (DOT_SEGMENTS.contains(value.trim())) {
+            throw new SpritesException('Sprites: ' + name + ' must not be "." or "..".');
         }
         path = path.replace(token, encode(value));
         return this;

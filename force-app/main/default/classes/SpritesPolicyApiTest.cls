@@ -49,23 +49,47 @@ private class SpritesPolicyApiTest {
 
     @IsTest
     static void setPoliciesValidate() {
-        List<String> messages = new List<String>();
+        SpritesHttpMock mock = SpritesHttpMock.install();
+        SpritesPolicyApi api = SpritesHttpMock.client().policies();
         try {
-            SpritesHttpMock.client().policies().setNetworkPolicy('s1', null);
+            api.setNetworkPolicy('s1', null);
+            Assert.fail('Expected SpritesException for the network policy');
         } catch (SpritesException e) {
-            messages.add(e.getMessage());
+            Assert.isTrue(e.getMessage().contains('policy'), e.getMessage());
         }
         try {
-            SpritesHttpMock.client().policies().setPrivilegesPolicy('s1', null);
+            api.setPrivilegesPolicy('s1', null);
+            Assert.fail('Expected SpritesException for the privileges policy');
         } catch (SpritesException e) {
-            messages.add(e.getMessage());
+            Assert.isTrue(e.getMessage().contains('policy'), e.getMessage());
         }
         try {
-            SpritesHttpMock.client().policies().setResourcesPolicy('s1', null);
+            api.setResourcesPolicy('s1', null);
+            Assert.fail('Expected SpritesException for the resources policy');
         } catch (SpritesException e) {
-            messages.add(e.getMessage());
+            Assert.isTrue(e.getMessage().contains('policy'), e.getMessage());
         }
-        Assert.areEqual(3, messages.size());
+        Assert.areEqual(0, mock.requests.size());
+    }
+
+    @IsTest
+    static void setNetworkPolicyApiErrorThrows() {
+        SpritesHttpMock.install()
+            .enqueue(400, '{"error":"invalid rule","code":"invalid_policy","message":"Domain is not valid"}');
+        Test.startTest();
+        try {
+            SpritesHttpMock.client()
+                .policies()
+                .setNetworkPolicy(
+                    's1',
+                    new SpritesPolicyModels.NetworkPolicy().addRule(SpritesPolicyModels.allowRule('bad domain'))
+                );
+            Assert.fail('Expected SpritesApiException');
+        } catch (SpritesApiException e) {
+            Assert.areEqual(400, e.statusCode);
+            Assert.areEqual('invalid_policy', e.errorCode);
+        }
+        Test.stopTest();
     }
 
     @IsTest
@@ -87,6 +111,7 @@ private class SpritesPolicyApiTest {
         Assert.areEqual('minimal', current.profile);
         Assert.isTrue(current.noNewPrivileges);
         Assert.areEqual(new List<String>{ '/dev/fuse' }, current.devices);
+        Assert.areEqual('GET', mock.requests[0].getMethod());
         Assert.areEqual(POLICY_URL + '/privileges', mock.requests[0].getEndpoint());
         Assert.areEqual('POST', mock.requests[1].getMethod());
         Assert.areEqual(
@@ -117,9 +142,24 @@ private class SpritesPolicyApiTest {
         Assert.isTrue(current.memoryAutoscale);
         Assert.isNull(empty.memoryLimitMb);
         Assert.isNull(empty.memoryAutoscale);
+        Assert.areEqual('GET', mock.requests[0].getMethod());
+        Assert.areEqual('GET', mock.requests[1].getMethod());
+        Assert.areEqual('POST', mock.requests[2].getMethod());
         Assert.areEqual(POLICY_URL + '/resources', mock.requests[2].getEndpoint());
         Assert.areEqual(JSON.deserializeUntyped('{"memory":{"limit_mb":4096,"autoscale":false}}'), sentBody);
         Assert.areEqual('DELETE', mock.requests[3].getMethod());
+    }
+
+    @IsTest
+    static void resourcesPolicyWithoutMemorySendsEmptyObject() {
+        SpritesHttpMock mock = SpritesHttpMock.install().enqueue(204, '');
+        Test.startTest();
+        SpritesHttpMock.client()
+            .policies()
+            .setResourcesPolicy('s1', new SpritesPolicyModels.ResourcesPolicy(null, null));
+        Test.stopTest();
+        Assert.areEqual('POST', mock.lastRequest().getMethod());
+        Assert.areEqual(new Map<String, Object>(), mock.lastJsonBody());
     }
 
     @IsTest

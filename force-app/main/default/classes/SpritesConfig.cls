@@ -43,6 +43,11 @@ public with sharing class SpritesConfig {
         if (String.isBlank(token)) {
             throw new SpritesException('Sprites: token is required.');
         }
+        if (baseUrl.startsWithIgnoreCase('callout:')) {
+            throw new SpritesException(
+                'Sprites: do not set a token with a Named Credential. The Named Credential sends the token.'
+            );
+        }
         this.bearerToken = token.trim();
         return this;
     }

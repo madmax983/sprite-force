@@ -14,7 +14,7 @@ Frames have no length field. The server uses HTTP chunk borders as frame borders
 
 ## Decision
 
-- Exit code: read the last 2 bytes. If byte 1 is `0x03`, byte 2 is the exit code. Else the exit code is `null`.
+- Exit code: read the last 2 bytes. If byte 1 is `0x03`, byte 2 is the exit code. If not, the exit code is `null`.
 - Output split: each `0x01` or `0x02` byte starts a new frame. This is correct for text output, because text does not contain these control bytes.
 - `getRawOutput()` always returns the full body.
 - `getStdout()` and `getStderr()` return `null` if the bytes are not valid UTF-8.

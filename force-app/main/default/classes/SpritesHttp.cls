@@ -3,6 +3,7 @@
  */
 public with sharing class SpritesHttp {
     private static final Set<String> BODY_METHODS = new Set<String>{ 'POST', 'PUT', 'PATCH' };
+    private static final Pattern QUERY = Pattern.compile('\\?[^\\s]*');
     private final SpritesConfig config;
 
     /**
@@ -54,7 +55,7 @@ public with sharing class SpritesHttp {
         try {
             res = new Http().send(req);
         } catch (CalloutException e) {
-            throw new SpritesException('Sprites: callout failed: ' + e.getMessage(), e);
+            throw new SpritesException('Sprites: callout failed: ' + hideQuery(e.getMessage()), e);
         }
         Integer status = res.getStatusCode();
         if (status < 200 || status > 299) {
@@ -90,7 +91,8 @@ public with sharing class SpritesHttp {
     }
 
     /**
-     * @description Sends an action request and parses NDJSON events. Throws on an `error` event.
+     * @description Sends an action request and parses NDJSON events.
+     * @throws SpritesStreamException If the stream has an `error` event.
      * @param request The request.
      * @return The events. Keepalive events are removed.
      */
@@ -120,5 +122,14 @@ public with sharing class SpritesHttp {
                 throw SpritesStreamException.fromEvents(events, event);
             }
         }
+    }
+
+    /**
+     * @description Removes query strings from text. Query values can hold secrets, for example exec env values.
+     * @param text The text. Can be null.
+     * @return The text with each query string replaced by `?***`.
+     */
+    private static String hideQuery(String text) {
+        return text == null ? null : QUERY.matcher(text).replaceAll('?***');
     }
 }

@@ -51,6 +51,65 @@ private class SpritesJsonTest {
     }
 
     @IsTest
+    static void parseNdjsonHandlesCrLfAndNoFinalNewline() {
+        List<Map<String, Object>> events = SpritesJson.parseNdjson('{"n":1}\r\n\r\n{"n":2}\r\n{"n":3}');
+        Assert.areEqual(3, events.size());
+        Assert.areEqual(3, events[2].get('n'));
+    }
+
+    @IsTest
+    static void parseNdjsonReadsManyLines() {
+        List<String> lines = new List<String>();
+        for (Integer i = 0; i < 2000; i++) {
+            lines.add('{"type":"stdout","data":"line ' + i + '"}');
+        }
+        List<Map<String, Object>> events = SpritesJson.parseNdjson(String.join(lines, '\n') + '\n');
+        Assert.areEqual(2000, events.size());
+        Assert.areEqual('line 1999', events[1999].get('data'));
+    }
+
+    @IsTest
+    static void parseNdjsonRejectsLineThatIsNotObject() {
+        try {
+            SpritesJson.parseNdjson('{"n":1}\n[1]');
+            Assert.fail('Expected SpritesException');
+        } catch (SpritesException e) {
+            Assert.isTrue(e.getMessage().contains('line 2'), e.getMessage());
+        }
+    }
+
+    @IsTest
+    static void numberGettersRejectOverflow() {
+        Map<String, Object> m = new Map<String, Object>{
+            'big' => 3000000000L,
+            'huge' => Decimal.valueOf('100000000000000000000')
+        };
+        Assert.areEqual(3000000000L, SpritesJson.getLong(m, 'big'));
+        try {
+            SpritesJson.getInteger(m, 'big');
+            Assert.fail('Expected SpritesException');
+        } catch (SpritesException e) {
+            Assert.isTrue(e.getMessage().contains('big'), e.getMessage());
+        }
+        try {
+            SpritesJson.getLong(m, 'huge');
+            Assert.fail('Expected SpritesException');
+        } catch (SpritesException e) {
+            Assert.isTrue(e.getMessage().contains('huge'), e.getMessage());
+        }
+    }
+
+    @IsTest
+    static void numberGetterRejectsBoolean() {
+        try {
+            SpritesJson.getDecimal(new Map<String, Object>{ 'x' => true }, 'x');
+            Assert.fail('Expected SpritesException');
+        } catch (SpritesException e) {
+            Assert.isTrue(e.getMessage().contains('x'), e.getMessage());
+        }
+    }
+
+    @IsTest
     static void parseNdjsonEmptyBody() {
         Assert.areEqual(0, SpritesJson.parseNdjson(null).size());
         Assert.areEqual(0, SpritesJson.parseNdjson('').size());

@@ -39,7 +39,7 @@ public with sharing class SpritesServiceApi {
 
     /**
      * @description Creates and starts a service. `PUT /v1/sprites/{name}/services/{service_name}`.
-     * Throws SpritesStreamException on an `error` event.
+     * @throws SpritesStreamException If the stream has an `error` event.
      * @param name Sprite name.
      * @param serviceName Service name.
      * @param request Service settings.
@@ -66,6 +66,7 @@ public with sharing class SpritesServiceApi {
             Map<String, Object> single = tryParseObject(body);
             if (single != null && !single.containsKey('type')) {
                 result.alreadyRunning = true;
+                result.name = SpritesJson.getString(single, 'name');
                 result.message = SpritesJson.getString(single, 'message');
                 return result;
             }
@@ -78,7 +79,7 @@ public with sharing class SpritesServiceApi {
 
     /**
      * @description Reads service logs. `GET /v1/sprites/{name}/services/{service_name}/logs`.
-     * Error events are returned, not thrown.
+     * This method returns error events. It does not throw them.
      * @param name Sprite name.
      * @param serviceName Service name.
      * @param lines Count of past lines. Can be null.
@@ -99,7 +100,7 @@ public with sharing class SpritesServiceApi {
 
     /**
      * @description Starts a service. `POST /v1/sprites/{name}/services/{service_name}/start`.
-     * Throws SpritesStreamException on an `error` event.
+     * @throws SpritesStreamException If the stream has an `error` event.
      * @param name Sprite name.
      * @param serviceName Service name.
      * @param duration Log watch time. Can be null.
@@ -115,7 +116,7 @@ public with sharing class SpritesServiceApi {
 
     /**
      * @description Stops a service. `POST /v1/sprites/{name}/services/{service_name}/stop`.
-     * Throws SpritesStreamException on an `error` event.
+     * @throws SpritesStreamException If the stream has an `error` event.
      * @param name Sprite name.
      * @param serviceName Service name.
      * @param timeout Wait time before a kill, for example `10s`. Can be null.
@@ -129,7 +130,7 @@ public with sharing class SpritesServiceApi {
 
     /**
      * @description Restarts a service. `POST /v1/sprites/{name}/services/{service_name}/restart`.
-     * Throws SpritesStreamException on an `error` event.
+     * @throws SpritesStreamException If the stream has an `error` event.
      * @param name Sprite name.
      * @param serviceName Service name.
      * @param duration Log watch time. Can be null.

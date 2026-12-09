@@ -83,11 +83,14 @@ public with sharing class SpritesPolicyApi {
     /**
      * @description Replaces the resources policy. `POST /v1/sprites/{name}/policy/resources`.
      * @param name Sprite name.
-     * @param policy The policy. memoryLimitMb is required.
+     * @param policy The policy. If memoryAutoscale is set, memoryLimitMb is required.
+     * If both are null, the body is an empty object.
      */
     public void setResourcesPolicy(String name, SpritesPolicyModels.ResourcesPolicy policy) {
         SpritesValidator.requireValue(policy, 'policy');
-        SpritesValidator.requireValue(policy.memoryLimitMb, 'memoryLimitMb');
+        if (policy.memoryAutoscale != null) {
+            SpritesValidator.requireValue(policy.memoryLimitMb, 'memoryLimitMb');
+        }
         http.sendForNoContent(
             new SpritesRequest('POST', RESOURCES_PATH).pathParam('name', name).jsonBody(policy.toMap())
         );

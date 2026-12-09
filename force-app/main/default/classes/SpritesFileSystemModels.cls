@@ -4,6 +4,10 @@
  */
 @SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 public with sharing class SpritesFileSystemModels {
+    /** @description Entry type `file`. */
+    public static final String ENTRY_TYPE_FILE = 'file';
+    /** @description Entry type `directory`. */
+    public static final String ENTRY_TYPE_DIRECTORY = 'directory';
     /**
      * @description Settings of `readFile`.
      */

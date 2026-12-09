@@ -17,5 +17,5 @@ The API has 52 operations in 8 areas. Apex has no namespaces in an unpackaged or
 
 ## Consequences
 
-- More code than `JSON.deserialize`. Each field has a clear map and a test.
+- This design needs more code than `JSON.deserialize`. Each field has one map line and a test.
 - New API fields are available through `raw` before the model changes.

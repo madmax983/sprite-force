@@ -67,6 +67,18 @@ private class SpritesExecApiTest {
     }
 
     @IsTest
+    static void execRequestToStringHidesSecrets() {
+        SpritesExecModels.ExecRequest req = new SpritesExecModels.ExecRequest(new List<String>{ 'env' })
+            .withEnv('API_KEY', 'secret-1')
+            .withStdin(Blob.valueOf('secret-2'));
+        String text = req.toString();
+        Assert.isFalse(text.contains('secret-1'), text);
+        Assert.isFalse(text.contains('secret-2'), text);
+        Assert.isTrue(text.contains('API_KEY=***'), text);
+        Assert.isTrue(text.contains('env'), text);
+    }
+
+    @IsTest
     static void decodeNonZeroExit() {
         SpritesExecModels.ExecResult result = new SpritesExecModels.ExecResult(hex('02' + hexOf('not found') + '037f'));
         Assert.areEqual(127, result.getExitCode());

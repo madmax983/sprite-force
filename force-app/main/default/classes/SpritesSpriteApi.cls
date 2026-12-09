@@ -3,6 +3,8 @@
  */
 public with sharing class SpritesSpriteApi {
     private static final Integer MAX_PAGE_SIZE = 500;
+    @TestVisible
+    private static Integer calloutLimitForTest;
     private final SpritesHttp http;
 
     /**
@@ -32,7 +34,8 @@ public with sharing class SpritesSpriteApi {
      * @description Lists all sprites. Follows continuation tokens. Each page uses one callout.
      * @param prefix Name prefix filter. Can be null.
      * @param maxPages Maximum pages to read. Must be 1 or more.
-     * @return All sprites. Throws SpritesException if more pages exist after maxPages.
+     * @return All sprites.
+     * @throws SpritesException If more pages exist after maxPages, or if no callouts are left.
      */
     public List<SpritesSpriteModels.Sprite> listAllSprites(String prefix, Integer maxPages) {
         if (maxPages == null || maxPages < 1) {
@@ -41,7 +44,8 @@ public with sharing class SpritesSpriteApi {
         List<SpritesSpriteModels.Sprite> all = new List<SpritesSpriteModels.Sprite>();
         String token = null;
         for (Integer page = 0; page < maxPages; page++) {
-            if (Limits.getCallouts() >= Limits.getLimitCallouts()) {
+            Integer calloutLimit = calloutLimitForTest == null ? Limits.getLimitCallouts() : calloutLimitForTest;
+            if (Limits.getCallouts() >= calloutLimit) {
                 throw new SpritesException('Sprites: the callout limit stops listSprites.');
             }
             SpritesSpriteModels.ListSpritesRequest request = new SpritesSpriteModels.ListSpritesRequest();

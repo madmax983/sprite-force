@@ -152,6 +152,7 @@ private class SpritesSpriteApiTest {
         Test.startTest();
         SpritesSpriteModels.SpriteList page = SpritesHttpMock.client().sprites().listSprites(req);
         Test.stopTest();
+        Assert.areEqual('GET', mock.lastRequest().getMethod());
 
         Assert.areEqual(
             BASE + '/v1/sprites?prefix=my&max_results=25&continuation_token=tok-1',
@@ -170,6 +171,7 @@ private class SpritesSpriteApiTest {
         Assert.areEqual(10, page.runningLimit);
         Assert.areEqual(20, page.warmLimit);
         Assert.areEqual(50, page.pageSize);
+        Assert.areEqual('tok-2', page.nextPageToken);
     }
 
     @IsTest
@@ -202,7 +204,7 @@ private class SpritesSpriteApiTest {
 
     @IsTest
     static void listAllSpritesStopsAtPageLimit() {
-        SpritesHttpMock.install().enqueue(200, listJson(SPRITE_JSON, true, 'tok-2'));
+        SpritesHttpMock mock = SpritesHttpMock.install().enqueue(200, listJson(SPRITE_JSON, true, 'tok-2'));
         Test.startTest();
         try {
             SpritesHttpMock.client().sprites().listAllSprites(null, 1);
@@ -211,6 +213,22 @@ private class SpritesSpriteApiTest {
             Assert.isTrue(e.getMessage().contains('1 page'), e.getMessage());
         }
         Test.stopTest();
+        Assert.areEqual(1, mock.requests.size());
+    }
+
+    @IsTest
+    static void listAllSpritesStopsAtCalloutLimit() {
+        SpritesHttpMock mock = SpritesHttpMock.install().enqueue(200, listJson(SPRITE_JSON, true, 'tok-2'));
+        SpritesSpriteApi.calloutLimitForTest = 1;
+        Test.startTest();
+        try {
+            SpritesHttpMock.client().sprites().listAllSprites(null, 5);
+            Assert.fail('Expected SpritesException');
+        } catch (SpritesException e) {
+            Assert.isTrue(e.getMessage().contains('callout limit'), e.getMessage());
+        }
+        Test.stopTest();
+        Assert.areEqual(1, mock.requests.size());
     }
 
     @IsTest

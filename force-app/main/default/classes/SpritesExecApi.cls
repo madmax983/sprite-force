@@ -48,7 +48,7 @@ public with sharing class SpritesExecApi {
 
     /**
      * @description Kills an exec session. `POST /v1/sprites/{name}/exec/{session_id}/kill`.
-     * Throws SpritesStreamException on an `error` event.
+     * @throws SpritesStreamException If the stream has an `error` event.
      * @param name Sprite name.
      * @param sessionId Session ID.
      * @param signal Signal name, for example `SIGTERM`. Can be null.

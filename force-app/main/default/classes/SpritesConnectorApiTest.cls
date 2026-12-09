@@ -75,6 +75,7 @@ private class SpritesConnectorApiTest {
         SpritesHttpMock.client().connectors().deleteConnector('conn_1');
         Test.stopTest();
         Assert.areEqual('conn_1', c.id);
+        Assert.areEqual('GET', mock.requests[0].getMethod());
         Assert.areEqual(CONN + '/conn_1', mock.requests[0].getEndpoint());
         Assert.areEqual('DELETE', mock.requests[1].getMethod());
         Assert.areEqual(CONN + '/conn_1', mock.requests[1].getEndpoint());
@@ -145,6 +146,7 @@ private class SpritesConnectorApiTest {
         Test.startTest();
         SpritesHttpMock.client().connectors().createCustomApiConnector(req);
         Test.stopTest();
+        Assert.areEqual('POST', mock.lastRequest().getMethod());
         Assert.areEqual(CONN + '/custom_api', mock.lastRequest().getEndpoint());
         Assert.areEqual(
             JSON.deserializeUntyped(
@@ -179,6 +181,7 @@ private class SpritesConnectorApiTest {
         SpritesHttpMock mock = SpritesHttpMock.install().enqueue(200, RESPONSE_JSON);
         SpritesConnectorModels.CustomApiConnectorRequest req = new SpritesConnectorModels.CustomApiConnectorRequest();
         req.description = 'New text';
+        req.accessPolicy = new SpritesConnectorModels.AccessPolicy();
         Test.startTest();
         SpritesHttpMock.client().connectors().updateCustomApiConnector('conn_1', req);
         Test.stopTest();
@@ -225,7 +228,18 @@ private class SpritesConnectorApiTest {
             .connectors()
             .testCustomApiConnector(req);
         Test.stopTest();
-        Assert.areEqual(7, mock.lastJsonBody().size());
+        Assert.areEqual(
+            new Map<String, Object>{
+                'access_token' => 'secret-x',
+                'base_api_url' => 'https://x',
+                'auth_method' => 'header',
+                'auth_header_prefix' => 'Bearer',
+                'auth_url_path_template' => '/{token}',
+                'auth_query_param_name' => 'k',
+                'auth_custom_header_name' => 'X-K'
+            },
+            mock.lastJsonBody()
+        );
         Assert.isFalse(result.isOk());
         Assert.isNull(result.latencyMs);
         Assert.isFalse(req.toString().contains('secret-x'), req.toString());
@@ -237,6 +251,7 @@ private class SpritesConnectorApiTest {
         Test.startTest();
         SpritesHttpMock.client().connectors().provisionConnector('openrouter');
         Test.stopTest();
+        Assert.areEqual('POST', mock.lastRequest().getMethod());
         Assert.areEqual(CONN + '/provision', mock.lastRequest().getEndpoint());
         Assert.areEqual(JSON.deserializeUntyped('{"provider":"openrouter"}'), mock.lastJsonBody());
     }
@@ -287,12 +302,40 @@ private class SpritesConnectorApiTest {
         Test.startTest();
         SpritesConnectorModels.ConnectorBalance b = SpritesHttpMock.client().connectors().getConnectorBalance('conn_1');
         Test.stopTest();
+        Assert.areEqual('GET', mock.lastRequest().getMethod());
         Assert.areEqual(CONN + '/conn_1/balance', mock.lastRequest().getEndpoint());
         Assert.isFalse(b.disabled);
         Assert.areEqual('h1', b.keyHash);
         Assert.areEqual(50.0, b.limitUsd);
         Assert.areEqual(12.5, b.remainingUsd);
         Assert.areEqual(37.5, b.usageUsd);
+    }
+
+    @IsTest
+    static void getConnectorBalanceWithoutWrapperThrows() {
+        SpritesHttpMock.install().enqueue(200, '{}');
+        Test.startTest();
+        try {
+            SpritesHttpMock.client().connectors().getConnectorBalance('conn_1');
+            Assert.fail('Expected SpritesException');
+        } catch (SpritesException e) {
+            Assert.isTrue(e.getMessage().contains('no balance object'), e.getMessage());
+        }
+        Test.stopTest();
+    }
+
+    @IsTest
+    static void getConnectorNotFoundThrows() {
+        SpritesHttpMock.install().enqueue(404, '{"error":"not found","code":"not_found"}');
+        Test.startTest();
+        try {
+            SpritesHttpMock.client().connectors().getConnector('conn_x');
+            Assert.fail('Expected SpritesApiException');
+        } catch (SpritesApiException e) {
+            Assert.areEqual(404, e.statusCode);
+            Assert.areEqual('not_found', e.errorCode);
+        }
+        Test.stopTest();
     }
 
     @IsTest
@@ -307,6 +350,7 @@ private class SpritesConnectorApiTest {
         Test.startTest();
         SpritesConnectorModels.ConnectorUsage u = SpritesHttpMock.client().connectors().getConnectorUsage('conn_1');
         Test.stopTest();
+        Assert.areEqual('GET', mock.lastRequest().getMethod());
         Assert.areEqual(CONN + '/conn_1/usage', mock.lastRequest().getEndpoint());
         Assert.areEqual(1.5, u.dailyUsd);
         Assert.isNull(u.weeklyUsd);

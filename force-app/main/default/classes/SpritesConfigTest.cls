@@ -44,6 +44,17 @@ private class SpritesConfigTest {
     }
 
     @IsTest
+    static void bearerTokenWithNamedCredentialIsRejected() {
+        try {
+            new SpritesConfig().withBearerToken('secret-123');
+            Assert.fail('Expected SpritesException');
+        } catch (SpritesException e) {
+            Assert.isTrue(e.getMessage().contains('Named Credential'), e.getMessage());
+            Assert.isFalse(e.getMessage().contains('secret-123'), e.getMessage());
+        }
+    }
+
+    @IsTest
     static void blankTokenIsRejected() {
         try {
             new SpritesConfig().withBearerToken(' ');

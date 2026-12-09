@@ -114,12 +114,17 @@ private class SpritesFileSystemApiTest {
                     '"mode":"drwxr-xr-x","modTime":"2026-01-09T10:20:30Z"}]}'
             );
         SpritesFileSystemModels.ListDirectoryRequest req = new SpritesFileSystemModels.ListDirectoryRequest('/home')
+            .withWorkingDir('/')
             .withPattern('*.txt')
             .withRecursive(true);
         Test.startTest();
         SpritesFileSystemModels.DirectoryListing listing = SpritesHttpMock.client().files().listDirectory('s1', req);
         Test.stopTest();
-        Assert.areEqual(FS + '/list?path=%2Fhome&pattern=*.txt&recursive=true', mock.lastRequest().getEndpoint());
+        Assert.areEqual('GET', mock.lastRequest().getMethod());
+        Assert.areEqual(
+            FS + '/list?path=%2Fhome&workingDir=%2F&pattern=*.txt&recursive=true',
+            mock.lastRequest().getEndpoint()
+        );
         Assert.areEqual('/home', listing.path);
         Assert.areEqual(2, listing.count);
         SpritesFileSystemModels.Entry file = listing.entries[0];
@@ -148,13 +153,17 @@ private class SpritesFileSystemApiTest {
     static void deleteFileUsesQuery() {
         SpritesHttpMock mock = SpritesHttpMock.install().enqueue(200, '{"count":2,"deleted":["/tmp/x","/tmp/x/y"]}');
         SpritesFileSystemModels.DeleteFileRequest req = new SpritesFileSystemModels.DeleteFileRequest('/tmp/x')
+            .withWorkingDir('/')
             .withRecursive(true)
             .withAsRoot(false);
         Test.startTest();
         SpritesFileSystemModels.DeleteResult result = SpritesHttpMock.client().files().deleteFile('s1', req);
         Test.stopTest();
         Assert.areEqual('DELETE', mock.lastRequest().getMethod());
-        Assert.areEqual(FS + '/delete?path=%2Ftmp%2Fx&recursive=true&asRoot=false', mock.lastRequest().getEndpoint());
+        Assert.areEqual(
+            FS + '/delete?path=%2Ftmp%2Fx&workingDir=%2F&recursive=true&asRoot=false',
+            mock.lastRequest().getEndpoint()
+        );
         Assert.areEqual(2, result.count);
         Assert.areEqual(new List<String>{ '/tmp/x', '/tmp/x/y' }, result.deleted);
     }
@@ -173,13 +182,17 @@ private class SpritesFileSystemApiTest {
     static void renameFilePostsJson() {
         SpritesHttpMock mock = SpritesHttpMock.install().enqueue(200, '{"source":"/a","dest":"/b"}');
         SpritesFileSystemModels.RenameRequest req = new SpritesFileSystemModels.RenameRequest('/a', '/b')
+            .withWorkingDir('/')
             .withAsRoot(true);
         Test.startTest();
         SpritesFileSystemModels.RenameResult result = SpritesHttpMock.client().files().renameFile('s1', req);
         Test.stopTest();
         Assert.areEqual('POST', mock.lastRequest().getMethod());
         Assert.areEqual(FS + '/rename', mock.lastRequest().getEndpoint());
-        Assert.areEqual(JSON.deserializeUntyped('{"source":"/a","dest":"/b","asRoot":true}'), mock.lastJsonBody());
+        Assert.areEqual(
+            JSON.deserializeUntyped('{"source":"/a","dest":"/b","workingDir":"/","asRoot":true}'),
+            mock.lastJsonBody()
+        );
         Assert.areEqual('/a', result.source);
         Assert.areEqual('/b', result.dest);
     }
@@ -201,14 +214,16 @@ private class SpritesFileSystemApiTest {
         SpritesFileSystemModels.CopyRequest req = new SpritesFileSystemModels.CopyRequest('/a', '/b')
             .withRecursive(true)
             .withPreserveAttrs(true)
-            .withWorkingDir('/');
+            .withWorkingDir('/')
+            .withAsRoot(false);
         Test.startTest();
         SpritesFileSystemModels.CopyResult result = SpritesHttpMock.client().files().copyFile('s1', req);
         Test.stopTest();
+        Assert.areEqual('POST', mock.lastRequest().getMethod());
         Assert.areEqual(FS + '/copy', mock.lastRequest().getEndpoint());
         Assert.areEqual(
             JSON.deserializeUntyped(
-                '{"source":"/a","dest":"/b","recursive":true,"preserveAttrs":true,"workingDir":"/"}'
+                '{"source":"/a","dest":"/b","recursive":true,"preserveAttrs":true,"workingDir":"/","asRoot":false}'
             ),
             mock.lastJsonBody()
         );
@@ -223,12 +238,18 @@ private class SpritesFileSystemApiTest {
         SpritesHttpMock mock = SpritesHttpMock.install()
             .enqueue(200, '{"count":1,"affected":[{"path":"/a","mode":"0755"}]}');
         SpritesFileSystemModels.ChmodRequest req = new SpritesFileSystemModels.ChmodRequest('/a', '0755')
-            .withRecursive(false);
+            .withWorkingDir('/')
+            .withRecursive(false)
+            .withAsRoot(true);
         Test.startTest();
         SpritesFileSystemModels.ChmodResult result = SpritesHttpMock.client().files().changeMode('s1', req);
         Test.stopTest();
+        Assert.areEqual('POST', mock.lastRequest().getMethod());
         Assert.areEqual(FS + '/chmod', mock.lastRequest().getEndpoint());
-        Assert.areEqual(JSON.deserializeUntyped('{"path":"/a","mode":"0755","recursive":false}'), mock.lastJsonBody());
+        Assert.areEqual(
+            JSON.deserializeUntyped('{"path":"/a","mode":"0755","workingDir":"/","recursive":false,"asRoot":true}'),
+            mock.lastJsonBody()
+        );
         Assert.areEqual(1, result.count);
         Assert.areEqual('0755', result.affected[0].mode);
         Assert.areEqual('/a', result.affected[0].path);
@@ -255,6 +276,7 @@ private class SpritesFileSystemApiTest {
         Test.startTest();
         SpritesFileSystemModels.ChownResult result = SpritesHttpMock.client().files().changeOwner('s1', req);
         Test.stopTest();
+        Assert.areEqual('POST', mock.lastRequest().getMethod());
         Assert.areEqual(FS + '/chown', mock.lastRequest().getEndpoint());
         Assert.areEqual(
             JSON.deserializeUntyped('{"path":"/a","uid":1000,"gid":"staff","asRoot":true}'),
@@ -269,11 +291,16 @@ private class SpritesFileSystemApiTest {
         SpritesHttpMock mock = SpritesHttpMock.install().enqueue(200, '{"count":0,"affected":[]}');
         SpritesFileSystemModels.ChownRequest req = new SpritesFileSystemModels.ChownRequest('/a')
             .withUser('sprite')
-            .withGid(20);
+            .withGid(20)
+            .withWorkingDir('/')
+            .withRecursive(true);
         Test.startTest();
         SpritesHttpMock.client().files().changeOwner('s1', req);
         Test.stopTest();
-        Assert.areEqual(JSON.deserializeUntyped('{"path":"/a","uid":"sprite","gid":20}'), mock.lastJsonBody());
+        Assert.areEqual(
+            JSON.deserializeUntyped('{"path":"/a","uid":"sprite","gid":20,"workingDir":"/","recursive":true}'),
+            mock.lastJsonBody()
+        );
     }
 
     @IsTest

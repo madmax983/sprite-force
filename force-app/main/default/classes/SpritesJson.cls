@@ -2,6 +2,8 @@
  * @description JSON helpers. They read untyped maps, NDJSON, and ISO 8601 dates.
  */
 public with sharing class SpritesJson {
+    private static final Long INTEGER_MAX = 2147483647L;
+    private static final Decimal LONG_MAX = Decimal.valueOf('9223372036854775807');
     private static final Pattern ISO_DATETIME = Pattern.compile(
         '^(\\d{4})-(\\d{2})-(\\d{2})[T ](\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,9}))?(Z|[+-]\\d{2}:?\\d{2})$'
     );
@@ -48,9 +50,18 @@ public with sharing class SpritesJson {
         if (String.isBlank(body)) {
             return events;
         }
-        List<String> lines = body.split('\n');
-        for (Integer i = 0; i < lines.size(); i++) {
-            String line = lines[i].trim();
+        // Do not use split(). A regex split can hit the Apex regex limit on large bodies.
+        Integer size = body.length();
+        Integer start = 0;
+        Integer lineNumber = 0;
+        while (start < size) {
+            Integer stop = body.indexOf('\n', start);
+            if (stop == -1) {
+                stop = size;
+            }
+            String line = body.substring(start, stop).trim();
+            start = stop + 1;
+            lineNumber++;
             if (line.length() == 0) {
                 continue;
             }
@@ -58,10 +69,10 @@ public with sharing class SpritesJson {
             try {
                 value = JSON.deserializeUntyped(line);
             } catch (JSONException e) {
-                throw new SpritesException('Sprites: bad NDJSON on line ' + (i + 1) + '.', e);
+                throw new SpritesException('Sprites: bad NDJSON on line ' + lineNumber + '.', e);
             }
             if (!(value instanceof Map<String, Object>)) {
-                throw new SpritesException('Sprites: bad NDJSON on line ' + (i + 1) + '.');
+                throw new SpritesException('Sprites: bad NDJSON on line ' + lineNumber + '.');
             }
             Map<String, Object> event = (Map<String, Object>) value;
             if (!'keepalive'.equals(event.get('type'))) {
@@ -90,6 +101,9 @@ public with sharing class SpritesJson {
      */
     public static Integer getInteger(Map<String, Object> m, String key) {
         Long value = getLong(m, key);
+        if (value != null && (value > INTEGER_MAX || value < -INTEGER_MAX - 1)) {
+            throw new SpritesException('Sprites: field ' + key + ' is too large for an Integer.');
+        }
         return value == null ? null : value.intValue();
     }
 
@@ -101,6 +115,9 @@ public with sharing class SpritesJson {
      */
     public static Long getLong(Map<String, Object> m, String key) {
         Decimal value = getDecimal(m, key);
+        if (value != null && (value > LONG_MAX || value < -LONG_MAX - 1)) {
+            throw new SpritesException('Sprites: field ' + key + ' is too large for a Long.');
+        }
         return value == null ? null : value.longValue();
     }
 

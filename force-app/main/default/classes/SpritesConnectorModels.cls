@@ -12,6 +12,22 @@ public with sharing class SpritesConnectorModels {
     public static final String AUTH_METHOD_CUSTOM_HEADER = 'custom_header';
     /** @description Test status `ok`. */
     public static final String TEST_STATUS_OK = 'ok';
+    /** @description Test status `error`. */
+    public static final String TEST_STATUS_ERROR = 'error';
+    /** @description Connector type `oauth`. */
+    public static final String TYPE_OAUTH = 'oauth';
+    /** @description Connector type `api_key`. */
+    public static final String TYPE_API_KEY = 'api_key';
+    /** @description Connector type `provisioned`. */
+    public static final String TYPE_PROVISIONED = 'provisioned';
+    /** @description Connector type `internal`. */
+    public static final String TYPE_INTERNAL = 'internal';
+    /** @description Connector type `object_store`. */
+    public static final String TYPE_OBJECT_STORE = 'object_store';
+    /** @description Connector type `platform`. */
+    public static final String TYPE_PLATFORM = 'platform';
+    /** @description Connector type `network`. */
+    public static final String TYPE_NETWORK = 'network';
     private static final String HIDDEN = '***';
 
     private static String hide(String value) {

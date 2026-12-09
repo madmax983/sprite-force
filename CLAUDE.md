@@ -5,14 +5,14 @@ Apex client for the Sprites API. Source spec: `docs/spec/openapi-2026-01-09.json
 ## Rules
 
 - Write the test first (RED). Then write the minimum code (GREEN). Then refactor.
-- Each public method has a test. The test asserts the HTTP method, URL, query, and body.
+- Write a test for each public method. The test must assert the HTTP method, URL, query, and body.
 - Only `SpritesHttp` calls `Http.send`.
-- Models map JSON manually (`toMap`, map constructors). Apex names use camelCase.
+- Map JSON manually (`toMap`, map constructors). Use camelCase for Apex names.
 - Do not use reserved words as names: `limit`, `list`, `delete`, `update`, `end`. Apex names ignore case.
 - Inner classes cannot have static methods. Put factories in the outer class.
 - Validate arguments with `SpritesValidator` before the callout.
-- Request models with secrets override `toString()` to hide them.
-- Comments and docs use ASD-STE100 style: short sentences, active voice, simple words.
+- In models that hold secrets, override `toString()`. Do not show the secrets.
+- Write comments and docs in ASD-STE100 style: short sentences, active voice, simple words.
 
 ## Commands
 

@@ -30,6 +30,10 @@ public with sharing class SpritesSpriteModels {
     public static final String PRIVATE_ACCESS_ADMINS = 'admins';
     /** @description Private access for the organization. */
     public static final String PRIVATE_ACCESS_ORGANIZATION = 'organization';
+    /** @description Backend `sprites_1`. */
+    public static final String BACKEND_SPRITES_1 = 'sprites_1';
+    /** @description Backend `sprites_2`. */
+    public static final String BACKEND_SPRITES_2 = 'sprites_2';
 
     /**
      * @description URL access settings.
@@ -152,6 +156,8 @@ public with sharing class SpritesSpriteModels {
         public Integer warmLimit;
         /** @description Page size. */
         public Integer pageSize;
+        /** @description Token of the next page from `pagination`, or null. */
+        public String nextPageToken;
         /** @description The full JSON map. */
         public Map<String, Object> raw;
 
@@ -174,7 +180,9 @@ public with sharing class SpritesSpriteModels {
             suspended = SpritesJson.getInteger(m, 'suspended');
             runningLimit = SpritesJson.getInteger(m, 'running_limit');
             warmLimit = SpritesJson.getInteger(m, 'warm_limit');
-            pageSize = SpritesJson.getInteger(SpritesJson.getMap(m, 'pagination'), 'page_size');
+            Map<String, Object> pagination = SpritesJson.getMap(m, 'pagination');
+            pageSize = SpritesJson.getInteger(pagination, 'page_size');
+            nextPageToken = SpritesJson.getString(pagination, 'next_page_token');
         }
     }
 

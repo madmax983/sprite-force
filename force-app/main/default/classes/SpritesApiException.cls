@@ -1,9 +1,10 @@
 /**
- * @description Thrown when the Sprites API returns a status that is not 2xx.
+ * @description The client throws this exception when the Sprites API returns a status that is not 2xx.
  * The parser reads all error shapes of the API. The parser never throws.
  */
 public class SpritesApiException extends SpritesException {
     private static final Integer MAX_TEXT_LENGTH = 500;
+    private static final Pattern CODE_PATTERN = Pattern.compile('^[a-z][a-z0-9_]*$');
     private static final Set<Integer> RETRYABLE_STATUS = new Set<Integer>{ 408, 429, 502, 503, 504 };
 
     /** @description HTTP status code. */
@@ -24,7 +25,8 @@ public class SpritesApiException extends SpritesException {
     public Map<String, Object> details { get; private set; }
 
     /**
-     * @description Tells if a retry can succeed. The API flag wins. Else the status decides.
+     * @description Tells if a retry can succeed.
+     * If the API sets `retryable`, this method returns it. If not, the HTTP status sets the result.
      * @return True for a retryable error.
      */
     public Boolean isRetryable() {
@@ -101,8 +103,12 @@ public class SpritesApiException extends SpritesException {
             return;
         }
         result.code = SpritesJson.getString(data, 'code');
+        String errorText = SpritesJson.getString(data, 'error');
+        if (result.code == null && errorText != null && CODE_PATTERN.matcher(errorText).matches()) {
+            result.code = errorText;
+        }
         result.retryable = SpritesJson.getBoolean(data, 'retryable');
-        result.retryAfter = SpritesJson.getInteger(data, 'retry_after_seconds');
+        result.retryAfter = safeInteger(data, 'retry_after_seconds');
         result.requestId = SpritesJson.getString(data, 'request_id');
 
         List<String> parts = new List<String>();
@@ -151,10 +157,19 @@ public class SpritesApiException extends SpritesException {
     }
 
     private static Integer parseSeconds(String value) {
-        if (String.isBlank(value) || !value.trim().isNumeric()) {
+        if (String.isBlank(value) || !value.trim().isNumeric() || value.trim().length() > 9) {
             return null;
         }
         return Integer.valueOf(value.trim());
+    }
+
+    private static Integer safeInteger(Map<String, Object> data, String key) {
+        try {
+            return SpritesJson.getInteger(data, key);
+        } catch (SpritesException e) {
+            // A bad optional field must not hide the other fields. The value stays in errorData.
+            return null;
+        }
     }
 
     private class ParsedError {

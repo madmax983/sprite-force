@@ -189,8 +189,11 @@ public with sharing class SpritesPolicyModels {
             memoryAutoscale = SpritesJson.getBoolean(memory, 'autoscale');
         }
 
-        /** @description Gives the JSON map. @return The map. */
+        /** @description Gives the JSON map. No memory settings give an empty map. @return The map. */
         public Map<String, Object> toMap() {
+            if (memoryLimitMb == null && memoryAutoscale == null) {
+                return new Map<String, Object>();
+            }
             Map<String, Object> memory = new Map<String, Object>{ 'limit_mb' => memoryLimitMb };
             SpritesJson.putIfNotNull(memory, 'autoscale', memoryAutoscale);
             return new Map<String, Object>{ 'memory' => memory };

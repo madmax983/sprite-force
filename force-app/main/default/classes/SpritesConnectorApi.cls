@@ -89,6 +89,7 @@ public with sharing class SpritesConnectorApi {
 
     /**
      * @description Updates a custom API connector. `PUT /v1/oauth/connections/custom_api/{id}`.
+     * The update body has no access policy. This method does not send `accessPolicy`.
      * @param id Connector ID.
      * @param request Fields to change.
      * @return The connector.
@@ -98,9 +99,11 @@ public with sharing class SpritesConnectorApi {
         SpritesConnectorModels.CustomApiConnectorRequest request
     ) {
         SpritesValidator.requireValue(request, 'request');
+        Map<String, Object> body = request.toMap();
+        body.remove('access_policy');
         SpritesRequest req = new SpritesRequest('PUT', CONNECTIONS + '/custom_api/{id}')
             .pathParam('id', id)
-            .jsonBody(request.toMap());
+            .jsonBody(body);
         return toConnector(http.sendForObject(req));
     }
 

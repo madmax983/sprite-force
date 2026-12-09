@@ -1,5 +1,5 @@
 /**
- * @description Thrown when an action stream (NDJSON, status 200) contains an `error` event.
+ * @description The client throws this exception when an action stream (NDJSON, status 200) contains an `error` event.
  */
 public class SpritesStreamException extends SpritesException {
     /** @description All events of the stream, in order. */

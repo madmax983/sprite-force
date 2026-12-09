@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Checks that each spec operation has an Apex method and a test. Writes docs/operations.md."""
+"""Checks that each spec operation has an Apex method and a test. Writes docs/operations.md.
+
+The test of each operation must call the method, assert the HTTP method, and assert the endpoint.
+"""
 import json
 import re
 import sys
@@ -73,6 +76,29 @@ def has_method(cls: str, method: str, test: bool) -> bool:
     return re.search(rf"public [\w.<>, ]+ {method}\(", text) is not None
 
 
+def test_body(cls: str, method: str) -> str:
+    text = (CLASSES / f"{cls}.cls").read_text()
+    match = re.search(rf"@IsTest\s+static void {method}\(", text)
+    if match is None:
+        return ""
+    end = text.find("@IsTest", match.end())
+    return text[match.end() : end if end != -1 else len(text)]
+
+
+def check_test(op_id: str, verb: str, method: str, tcls: str, tmethod: str) -> list:
+    body = test_body(tcls, tmethod)
+    if not body:
+        return []
+    errors = []
+    if f".{method}(" not in body:
+        errors.append(f"test {tcls}.{tmethod} does not call {method} for {op_id}")
+    if not re.search(rf"Assert\.areEqual\(\s*'{verb}',[^;]*getMethod\(\)", body):
+        errors.append(f"test {tcls}.{tmethod} does not assert HTTP method {verb} for {op_id}")
+    if "getEndpoint()" not in body:
+        errors.append(f"test {tcls}.{tmethod} does not assert the endpoint for {op_id}")
+    return errors
+
+
 def main() -> int:
     spec = json.loads(SPEC.read_text())
     ops = []
@@ -91,6 +117,7 @@ def main() -> int:
             errors.append(f"missing method {cls}.{method} for {op_id}")
         if not has_method(tcls, tmethod, True):
             errors.append(f"missing test {tcls}.{tmethod} for {op_id}")
+        errors += check_test(op_id, verb, method, tcls, tmethod)
         rows.append(f"| {i} | `{op_id}` | `{verb} {path}` | `{cls}.{method}` | `{tcls}.{tmethod}` |")
     extra = set(MAP) - {o[0] for o in ops}
     errors += [f"mapping for unknown operation: {e}" for e in sorted(extra)]
