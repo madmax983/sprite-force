@@ -100,7 +100,7 @@ flowchart LR
     Http --> Callout((Http.send))
 ```
 
-ADRs: [0001 structure](adr/0001-client-structure.md), [0002 auth](adr/0002-authentication.md), [0003 exec decode](adr/0003-exec-output-decoding.md), [0004 streams and errors](adr/0004-streams-and-errors.md).
+ADRs: [0001 structure](adr/0001-client-structure.md), [0002 auth](adr/0002-authentication.md), [0003 exec decode](adr/0003-exec-output-decoding.md), [0004 streams and errors](adr/0004-streams-and-errors.md), [0005 workload offload](adr/0005-workload-offload.md).
 
 ## 5. Acceptance Criteria
 
@@ -129,6 +129,8 @@ ADRs: [0001 structure](adr/0001-client-structure.md), [0002 auth](adr/0002-authe
 | AC-21 | Docs use ASD-STE100 style: README, CLAUDE.md, ADRs, and short doc comments on public APIs. |
 | AC-22 | A test mock (`SpritesHttpMock`) is available to subscribers. |
 | AC-23 | Request models that hold secrets (API key, tokens, OAuth code) hide them in `toString()`. |
+| AC-24 | Example: a quick offload job uploads inputs, runs a command with `exec`, reads the output, cleans up, and calls a handler. |
+| AC-25 | Example: a background offload job starts a service, polls for a marker file, handles exit codes, timeouts, and temporary errors, cleans up, and calls a handler. A full example forecasts the pipeline of an account. |
 
 ## 6. Test Strategy
 

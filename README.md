@@ -123,6 +123,10 @@ The client does not retry. Apex cannot wait between callouts. To retry, use a Qu
 - `execCommand` splits stdout and stderr by frame bytes. Output bytes `0x01` and `0x02` can split incorrectly. Use `getRawOutput()` for binary data. See [ADR 0003](docs/adr/0003-exec-output-decoding.md).
 - Each model keeps the full JSON in `raw`. Use it for fields that the model does not have.
 
+## Examples
+
+[force-app/examples](force-app/examples/README.md) shows how to send heavy work to a sprite. A quick job runs a command with `exec`. A background job starts a service and polls until it ends. A full example runs a Monte Carlo forecast of the pipeline of an account. The examples deploy with `force-app`. You can leave them out with `.forceignore`.
+
 ## Test Your Code
 
 ```apex
@@ -163,6 +167,7 @@ CI runs the static gates on each push. CI runs the Apex tests in a scratch org w
 - [Planning and acceptance criteria](docs/planning.md)
 - [Acceptance criteria evidence](docs/acceptance.md)
 - [ADRs](docs/adr/)
+- [Offload examples](force-app/examples/README.md)
 - [Operation trace](docs/operations.md)
 
 ## License
